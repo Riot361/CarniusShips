@@ -489,3 +489,89 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.carnius-ship-sheet .crew-stat {
+  width: 4.25rem;
+  height: 2.375rem;
+  box-sizing: border-box;
+  color: white;
+  background: #111827;
+  border: 0.0625rem solid var(--cs-border);
+  border-radius: 0.25rem;
+}
+
+.carnius-ship-sheet .action-card-controls {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.carnius-ship-sheet .icon-button.edit:hover {
+  color: #7dd3fc;
+}
+
+.carnius-ship-sheet .module-actions {
+  margin-top: 0.55rem;
+}
+
+.carnius-ship-sheet .module-list {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.carnius-ship-sheet .module-card {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 8rem auto auto auto;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem;
+  background: #111827;
+  border: 0.0625rem solid var(--cs-border);
+  border-radius: 0.3125rem;
+}
+
+.carnius-ship-sheet .module-card.destroyed {
+  border-color: #7f1d1d;
+  opacity: 0.75;
+}
+
+.carnius-ship-sheet .module-name {
+  display: flex;
+  flex-direction: column;
+}
+
+.carnius-ship-sheet .module-name small {
+  color: #94a3b8;
+}
+
+.carnius-ship-sheet .module-health {
+  height: 0.45rem;
+  overflow: hidden;
+  background: #450a0a;
+  border-radius: 62.4375rem;
+}
+
+.carnius-ship-sheet .module-health-bar {
+  height: 100%;
+  background: #22c55e;
+  transition: width 150ms ease;
+}
+
+.carnius-ship-sheet .module-card.destroyed .module-health-bar {
+  background: #ef4444;
+}
+
+.carnius-ship-sheet .action-module {
+  display: inline-block;
+  margin-top: 0.12rem;
+  margin-right: 0.5rem;
+  color: #93c5fd;
+}
+
+.carnius-ship-sheet .action-module.module-missing {
+  color: #f87171;
+}
+
+.carnius-ship-sheet .action-card.module-disabled {
+  opacity: 0.55;
+}

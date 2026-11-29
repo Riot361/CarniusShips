@@ -79,6 +79,16 @@
             <button type="button" class="icon-button remove" data-action="removeCrew" data-crew-id="{{member.id}}" title="Remove Crew">
               <i class="fas fa-trash"></i>
             </button>
+            {{#unless (eq member.role "crew")}}
+              <select class="crew-stat" data-crew-ability="{{member.id}}" title="Specialist stat">
+                <option value="str" {{#if (eq member.ability "str")}}selected{{/if}}>STR</option>
+                <option value="dex" {{#if (eq member.ability "dex")}}selected{{/if}}>DEX</option>
+                <option value="con" {{#if (eq member.ability "con")}}selected{{/if}}>CON</option>
+                <option value="int" {{#if (eq member.ability "int")}}selected{{/if}}>INT</option>
+                <option value="wis" {{#if (eq member.ability "wis")}}selected{{/if}}>WIS</option>
+                <option value="cha" {{#if (eq member.ability "cha")}}selected{{/if}}>CHA</option>
+              </select>
+            {{/unless}}
           </div>
         {{else}}
           <p class="empty-state">No crew assigned.</p>
@@ -100,7 +110,7 @@
         </div>
         <div class="action-list">
           {{#each (lookup ../ship group.key) as |action|}}
-            <article class="action-card">
+            <article class="action-card {{#if action.moduleDestroyed}}module-disabled{{/if}}">
               <button type="button" class="action-use" data-action="useAction" data-group="{{group.key}}" data-action-id="{{action.id}}">
                 <i class="fas fa-dice-d20"></i>
               </button>
@@ -119,10 +129,16 @@
                 {{/if}}
                 <small class="action-cost"><i class="fas fa-bolt"></i> {{action.cost}} Energy</small>
                 {{#if action.description}}<p>{{action.description}}</p>{{/if}}
+                {{#if action.moduleName}}<small class="action-module {{#if action.moduleDestroyed}}module-missing{{/if}}"><i class="fas fa-microchip"></i> {{action.moduleName}}{{#if action.moduleDestroyed}} — Destroyed{{/if}}</small>{{/if}}
               </div>
-              <button type="button" class="icon-button remove" data-action="removeAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="Remove Action">
-                <i class="fas fa-trash"></i>
-              </button>
+              <div class="action-card-controls">
+                <button type="button" class="icon-button edit" data-action="editAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="Edit Action">
+                  <i class="fas fa-edit"></i>
+                </button>
+                <button type="button" class="icon-button remove" data-action="removeAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="Remove Action">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
             </article>
           {{else}}
             <p class="empty-state">No {{group.title}} configured.</p>
@@ -130,5 +146,32 @@
         </div>
       </details>
     {{/each}}
+
+    <details class="modules-section sheet-section" open>
+      <summary>
+        <h2><i class="fas fa-microchip"></i> Modules</h2>
+        <i class="fas fa-chevron-down collapse-icon"></i>
+      </summary>
+      <div class="section-heading module-actions">
+        <span></span>
+        <button type="button" data-action="addModule"><i class="fas fa-plus"></i> Add Module</button>
+      </div>
+      <div class="module-list">
+        {{#each ship.modules as |module|}}
+          <article class="module-card {{#if module.destroyed}}destroyed{{/if}}">
+            <div class="module-name"><strong>{{module.name}}</strong>{{#if module.destructible}}<small>{{module.hp}} / {{module.maxHp}} HP</small>{{else}}<small>Indestructible</small>{{/if}}</div>
+            {{#if module.destructible}}
+              <div class="module-health"><div class="module-health-bar" style="width: {{module.healthPercent}}%"></div></div>
+              <button type="button" class="icon-button" data-action="damageModule" data-module-id="{{module.id}}" title="Damage Module"><i class="fas fa-heart-crack"></i></button>
+              <button type="button" class="icon-button" data-action="repairModule" data-module-id="{{module.id}}" title="Repair Module"><i class="fas fa-screwdriver-wrench"></i></button>
+            {{/if}}
+            <button type="button" class="icon-button" data-action="editModule" data-module-id="{{module.id}}" title="Edit Module"><i class="fas fa-edit"></i></button>
+            <button type="button" class="icon-button remove" data-action="removeModule" data-module-id="{{module.id}}" title="Remove Module"><i class="fas fa-trash"></i></button>
+          </article>
+        {{else}}
+          <p class="empty-state">No modules configured.</p>
+        {{/each}}
+      </div>
+    </details>
   </div>
 </div>

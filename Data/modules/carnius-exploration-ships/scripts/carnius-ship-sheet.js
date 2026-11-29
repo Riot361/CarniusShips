@@ -158,7 +158,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         return {
           ...action,
           typeLabel: ACTION_TYPE_LABELS[actionType] ?? ACTION_TYPE_LABELS.utility,
-          facts: getActionFacts(action, actionType),
+          facts: getActionFacts(action, actionType, holder?.rollBonuses),
           description: String(action.description ?? "").trim(),
           moduleName: action.moduleId ? (module?.name || "Unknown Module") : "",
           moduleDestroyed: module?.destroyed ?? false,
@@ -219,6 +219,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (prepared.linked && !actor) prepared.missing = true;
       else if (actor) Object.assign(prepared, { name: actor.name, img: actor.img, rating: getActorRating(actor, prepared.rating), actorType: actor.type });
       prepared.energyContribution = getCrewEnergyContribution(prepared.rating);
+      prepared.rollBonuses = getRollBonuses(prepared, actor);
       return prepared;
     }));
     return { ...ship, crew };
@@ -467,9 +468,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (name === "effectType") return existing.effectType || existing.damageType || "";
       return existing[name] ?? "";
     };
+    const crewHint = "Adds the role holder's modifiers (stat, Proficiency or Energy).";
     const typeFields = [
       type.attack && inputField("Attack Bonus", "attackBonus", initial("attackBonus", 0), { type: "number" }),
+      type.attack && checkField("Add Crew Modifiers to Attack Roll", "crewAttack", usesCrewBonus(existing ?? {}, actionType, "attack"), crewHint),
       type.formula && inputField(type.formula[0], "formula", initial("formula", type.formula[1])),
+      type.formula && checkField(`Add Crew Modifiers to ${type.formula[0]}`, "crewFormula", usesCrewBonus(existing ?? {}, actionType, "formula"), crewHint),
       type.effect && inputField(type.effect[0], "effectType", initial("effectType", type.effect[1])),
       type.attack && inputField("Range", "range", initial("range", ""), { attrs: 'placeholder="120 ft"' })
     ];
@@ -494,6 +498,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       cost: Math.max(0, Number(form.cost) || 0),
       formula: text("formula"),
       attackBonus: Number(form.attackBonus) || 0,
+      crewAttack: form.crewAttack === "on",
+      crewFormula: form.crewFormula === "on",
       effectType: text("effectType"),
       target: text("target"),
       range: text("range"),
@@ -575,8 +581,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
 
     const actionType = normalizeActionType(action);
-    const needsSpecialist = actionType === "attack" || actionType === "check";
-    const specialist = needsSpecialist ? await getSpecialistModifier(crew, requiredRole) : { modifier: 0, member: null, label: "" };
+    const specialist = usesCrewBonus(action, actionType, "attack") && ACTION_TYPES[actionType]?.attack || usesCrewBonus(action, actionType, "formula")
+      ? await getSpecialist(crew, requiredRole)
+      : { member: null, parts: [], modifier: 0 };
 
     // Roll first: an invalid formula must not consume Energy.
     let rolled;
@@ -840,23 +847,51 @@ async function getCrewEnergyMax(crew = []) {
   return contributions.reduce((total, value) => total + value, 0);
 }
 
-async function getSpecialistModifier(crew, role) {
-  const member = crew.find(entry => entry.role === role);
-  if (!member) return { modifier: 0, member: null, label: "" };
-
+/**
+ * What a crew member adds to the d20 rolls of their role, as `{ value, label }` parts:
+ * the specialist stat modifier (linked actors), plus Proficiency for the Captain or the
+ * Energy they can provide for the Shipwright and Artillerist.
+ */
+function getRollBonuses(member, actor) {
   const ability = ABILITY_KEYS.includes(member.ability) ? member.ability : "wis";
-  let modifier = 0;
-  if (member.actorUuid) {
-    const actor = await fromUuid(member.actorUuid);
-    modifier = Number(actor?.system?.abilities?.[ability]?.mod) || 0;
+  const parts = [];
+  if (actor) parts.push({ value: Number(actor.system?.abilities?.[ability]?.mod) || 0, label: ability.toUpperCase() });
+  if (member.role === "captain") {
+    if (actor) parts.push({ value: Number(actor.system?.attributes?.prof) || 0, label: "Proficiency" });
+  } else if (member.role === "shipwright" || member.role === "artillerist") {
+    parts.push({ value: getCrewEnergyContribution(getActorRating(actor, member.rating)), label: "Energy" });
   }
-  return { modifier, member, label: member.actorUuid ? ability.toUpperCase() : "" };
+  return parts;
+}
+
+const sumParts = parts => parts.reduce((total, part) => total + part.value, 0);
+
+async function getSpecialist(crew, role) {
+  const member = crew.find(entry => entry.role === role);
+  if (!member) return { member: null, parts: [], modifier: 0 };
+
+  const actor = member.actorUuid ? await fromUuid(member.actorUuid) : null;
+  const parts = getRollBonuses(member, actor);
+  return { member, parts, modifier: sumParts(parts) };
 }
 
 function formatSignedBonus(value) {
   const number = Number(value) || 0;
   return number >= 0 ? `+${number}` : `${number}`;
 }
+
+/**
+ * Whether an action adds its role holder's modifiers to the attack roll (`"attack"`) or to its
+ * formula (`"formula"`). Stored per action; unset defaults to on for attack rolls and ability checks.
+ */
+function usesCrewBonus(action, actionType, field) {
+  const stored = field === "attack" ? action.crewAttack : action.crewFormula;
+  if (typeof stored === "boolean") return stored;
+  return field === "attack" || actionType === "check";
+}
+
+const describeParts = parts => parts.filter(part => part.value).map(part => `${part.label} ${formatSignedBonus(part.value)}`).join(", ");
+const appendBonus = (formula, total) => total ? `${formula} ${total < 0 ? "-" : "+"} ${Math.abs(total)}` : formula;
 
 function normalizeActionType(action) {
   if (action.actionType === "weapon") return "attack";
@@ -867,7 +902,7 @@ function normalizeActionType(action) {
  * Only the values that are set and relevant to the action's type, each shown once.
  * Attacks combine formula and damage type into one entry; other types show them separately.
  */
-function getActionFacts(action, actionType) {
+function getActionFacts(action, actionType, crewParts = []) {
   const type = ACTION_TYPES[actionType] ?? ACTION_TYPES.utility;
   const formula = String(action.formula || action.damage || "").trim();
   const effect = String(action.effectType || action.damageType || "").trim();
@@ -875,12 +910,17 @@ function getActionFacts(action, actionType) {
   const add = (icon, text, title) => { if (text) facts.push({ icon, text, title }); };
 
   add("fa-bolt", `${Math.max(0, Number(action.cost) || 0)} Energy`, "Energy cost");
+  const crewFormulaParts = usesCrewBonus(action, actionType, "formula") ? crewParts : [];
   if (type.attack) {
-    add("fa-dice-d20", `${formatSignedBonus(action.attackBonus)} to hit`, "Attack bonus");
-    add(type.formula[2], [formula, effect].filter(Boolean).join(" "), "Damage");
+    // Shown values match the rolls: the action's own bonus plus what the role holder adds, where enabled.
+    const attackParts = usesCrewBonus(action, actionType, "attack") ? crewParts : [];
+    const breakdown = [`Attack Bonus ${formatSignedBonus(action.attackBonus)}`, describeParts(attackParts)].filter(Boolean);
+    add("fa-dice-d20", `${formatSignedBonus((Number(action.attackBonus) || 0) + sumParts(attackParts))} to hit`, breakdown.join(", "));
+    add(type.formula[2], [formula && appendBonus(formula, sumParts(crewFormulaParts)), effect].filter(Boolean).join(" "), describeParts(crewFormulaParts) ? `Damage (${describeParts(crewFormulaParts)})` : "Damage");
     add("fa-ruler", String(action.range ?? "").trim(), "Range");
   } else {
-    add(type.formula[2], formula, type.formula[0]);
+    const base = formula || (actionType === "check" ? "1d20" : "");
+    add(type.formula[2], base && appendBonus(base, sumParts(crewFormulaParts)), describeParts(crewFormulaParts) ? `${type.formula[0]} (${describeParts(crewFormulaParts)})` : type.formula[0]);
     if (type.effect) add(type.effect[2], effect, type.effect[0]);
   }
   add("fa-bullseye", String(action.target ?? "").trim(), "Target");
@@ -977,6 +1017,7 @@ const textareaField = (label, name, value, attrs = "") => formGroup(label, `<tex
 const selectField = (label, name, options, current) => formGroup(label, `<select name="${name}">${
   options.map(([value, text]) => `<option value="${esc(value)}" ${value === current ? "selected" : ""}>${esc(text)}</option>`).join("")
 }</select>`);
+const checkField = (label, name, checked, hint = "") => formGroup(label, `<input name="${name}" type="checkbox" ${checked ? "checked" : ""}>`, hint);
 
 /** DialogV2 form prompt: resolves with the submitted fields, or null if dismissed. */
 function promptForm({ title, content, label, icon = "fas fa-check" }) {
@@ -1029,28 +1070,29 @@ async function rollAction(action, actionType, specialist) {
   let effectText = "";
   const typeLabel = ACTION_TYPE_LABELS[actionType] ?? "Result";
   const effectType = action.effectType || action.damageType || "";
+  const crewFormulaParts = usesCrewBonus(action, actionType, "formula") ? specialist.parts : [];
 
   if (actionType === "attack") {
     const attackFormula = buildD20Formula([
       { value: action.attackBonus, label: "Attack Bonus" },
-      { value: specialist.modifier, label: specialist.label }
+      ...(usesCrewBonus(action, actionType, "attack") ? specialist.parts : [])
     ]);
     sections.push({ kind: "attack", label: "Attack Roll", roll: await new foundry.dice.Roll(attackFormula).evaluate() });
 
     const damageFormula = (action.formula || action.damage || "").trim();
     if (damageFormula) {
-      const damageRoll = await tryRoll(damageFormula);
+      const damageRoll = await tryRoll(buildD20Formula(crewFormulaParts, damageFormula));
       if (!damageRoll) throw new Error(`${action.name}: the damage formula "${damageFormula}" is not a valid roll. Edit the action to fix it.`);
       sections.push({ kind: "damage", label: effectType ? `Damage \u2014 ${effectType}` : "Damage", roll: damageRoll });
     }
   } else if (actionType === "check") {
-    const modifiers = [{ value: specialist.modifier, label: specialist.label }];
+    const modifiers = crewFormulaParts;
     const custom = (action.formula || "").trim();
     let roll = custom ? await tryRoll(buildD20Formula(modifiers, custom)) : null;
     roll ??= await new foundry.dice.Roll(buildD20Formula(modifiers)).evaluate();
     sections.push({ kind: "check", label: effectType ? `${effectType} Check` : "Ability Check", roll });
   } else if (action.formula) {
-    const roll = await tryRoll(action.formula);
+    const roll = await tryRoll(buildD20Formula(crewFormulaParts, action.formula));
     if (roll) sections.push({ kind: "result", label: effectType ? `${typeLabel} \u2014 ${effectType}` : typeLabel, roll });
     else effectText = [action.formula, effectType].filter(Boolean).join(" \u2014 ");
   }
@@ -1112,7 +1154,7 @@ function renderActionCard({ action, actionType, cost, linkedModule, specialist, 
     tag("fa-tag", ACTION_TYPE_LABELS[actionType] ?? actionType),
     cost > 0 ? tag("fa-bolt", `${cost} Energy`) : "",
     linkedModule ? tag(linkedModule.automated ? "fa-robot" : "fa-microchip", `${linkedModule.name}${linkedModule.automated ? " (Automated)" : ""}`) : "",
-    specialist.member ? tag("fa-user", `${specialist.member.name}${specialist.label ? ` \u00b7 ${specialist.label} ${formatSignedBonus(specialist.modifier)}` : ""}`) : ""
+    specialist.member ? tag("fa-user", [specialist.member.name, ...specialist.parts.filter(part => part.value).map(part => `${part.label} ${formatSignedBonus(part.value)}`)].join(" \u00b7 ")) : ""
   ].join("");
 
   const details = [["Target", action.target], ["Range", action.range]]

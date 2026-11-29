@@ -62,6 +62,11 @@
               {{/if}}
               {{#if member.missing}}<small class="missing-link">Linked Actor missing</small>{{/if}}
             </div>
+            {{#unless member.linked}}
+              <label class="crew-rating"><span>CR / Level</span><input type="number" min="0" step="0.25" data-crew-rating="{{member.id}}" value="{{member.rating}}"></label>
+            {{else}}
+              <span class="crew-rating-value">CR / Level {{member.rating}} · {{member.energyContribution}} Energy</span>
+            {{/unless}}
             <select class="crew-role" data-crew-role="{{member.id}}">
               <option value="crew" {{#if (eq member.role "crew")}}selected{{/if}}>Crew</option>
               <option value="captain" {{#if (eq member.role "captain")}}selected{{/if}}>Captain</option>
@@ -105,10 +110,10 @@
                   <small class="action-type-badge"><i class="fas fa-tag"></i> {{action.actionType}}</small>
                   {{#if action.formula}}<small class="action-formula"><i class="fas fa-calculator"></i> {{action.formula}}</small>{{/if}}
                 {{/if}}
-                {{#if action.damage}}
+                {{#if (or (eq action.actionType "attack") action.damage)}}
                   <small class="weapon-summary">
                     <span><i class="fas fa-dice-d20"></i> {{action.attackBonus}} Attack</span>
-                    <span><i class="fas fa-burst"></i> {{action.damage}} {{action.damageType}}</span>
+                    <span><i class="fas fa-burst"></i> {{#if action.formula}}{{action.formula}}{{else}}{{action.damage}}{{/if}} {{#if action.effectType}}{{action.effectType}}{{else}}{{action.damageType}}{{/if}}</span>
                     {{#if action.range}}<span><i class="fas fa-ruler"></i> {{action.range}}</span>{{/if}}
                   </small>
                 {{/if}}

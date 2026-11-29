@@ -455,6 +455,34 @@
   white-space: nowrap;
 }
 
+/* Custom rating field */
+.carnius-ship-sheet .crew-rating {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+  color: #94a3b8;
+  font-size: 0.78rem;
+}
+
+.carnius-ship-sheet .crew-rating input {
+  width: 4.5rem;
+  height: 2.375rem;
+  box-sizing: border-box;
+  color: white;
+  background: #111827;
+  border: 0.0625rem solid var(--cs-border);
+  border-radius: 0.25rem;
+  padding: 0.35rem;
+}
+
+.carnius-ship-sheet .crew-rating-value {
+  max-width: 9rem;
+  color: #94a3b8;
+  font-size: 0.78rem;
+  white-space: normal;
+}
+
 /* Responsive layout */
 @media (max-width: 40.625rem) {
   .carnius-ship-sheet .stats-grid {

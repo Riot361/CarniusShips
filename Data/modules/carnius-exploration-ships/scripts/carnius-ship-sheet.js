@@ -43,7 +43,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       weapons: { key: "weapons", title: "Weapons", icon: "fa-crosshairs", role: "artillerist", roleLabel: "Artillerist", roleAssigned: context.ship.crew.some(member => member.role === "artillerist") }
     };
 
-    context.energyCrewCount = context.ship.crew.filter(crew => crew.mode === "energy").length;
+    context.energyCrewCount = context.ship.crew
+      .filter(crew => crew.mode === "energy")
+      .reduce((total, crew) => total + getCrewEnergyContribution(crew.rating), 0);
     context.somaticCrewCount = context.ship.crew.filter(crew => crew.mode === "somatic").length;
     context.energyMax = context.energyCrewCount;
     const storedEnergy = context.ship.energy?.value;
@@ -62,15 +64,27 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const crew = await Promise.all((ship.crew ?? []).map(async member => {
       const normalizedMember = {
         ...member,
+        rating: Number(member.rating) || 0,
         role: ["crew", "captain", "shipwright", "artillerist"].includes(member.role) ? member.role : "crew"
       };
       if (!normalizedMember.actorUuid) return { ...normalizedMember, linked: false };
       const actor = await fromUuid(normalizedMember.actorUuid);
       if (!actor) return { ...normalizedMember, linked: true, missing: true };
+
+      let rating = Number(normalizedMember.rating) || 0;
+      if (actor.type === "npc") rating = Number(actor.system?.details?.cr ?? 0);
+      if (actor.type === "character") {
+        const classes = actor.system?.classes ?? {};
+        rating = Object.values(classes).reduce((total, entry) => total + (Number(entry.levels) || 0), 0);
+        if (!rating) rating = Number(actor.system?.details?.level ?? actor.system?.attributes?.level ?? 0);
+      }
+
       return {
         ...normalizedMember,
         name: actor.name,
         img: actor.img,
+        rating,
+        energyContribution: getCrewEnergyContribution(rating),
         linked: true,
         missing: false,
         actorType: actor.type
@@ -165,6 +179,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         this._setCrewRole(event.currentTarget.dataset.crewRole, event.currentTarget.value);
       });
     });
+
+    this.element.querySelectorAll("[data-crew-rating]").forEach(input => {
+      input.addEventListener("change", event => {
+        this._setCrewRating(event.currentTarget.dataset.crewRating, event.currentTarget.value);
+      });
+    });
   }
 
   async _onStatChange(event) {
@@ -206,6 +226,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         <div class="form-group"><label>Name</label><input name="name" type="text"></div>
         <div class="form-group"><label>Role</label><select name="role"><option value="crew">Crew</option><option value="captain">Captain</option><option value="shipwright">Shipwright</option><option value="artillerist">Artillerist</option></select></div>
         <div class="form-group"><label>Mode</label><select name="mode"><option value="energy">Energy</option><option value="somatic">Somatic</option></select></div>
+        <div class="form-group"><label>CR / Level</label><input name="rating" type="number" min="0" step="0.25" value="1"></div>
       </form>`;
 
     const result = await Dialog.prompt({
@@ -218,6 +239,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           actorUuid: root.querySelector("[name='actorUuid']").value,
           name: root.querySelector("[name='name']").value.trim(),
           role: root.querySelector("[name='role']").value,
+          rating: Math.max(0, Number(root.querySelector("[name='rating']")?.value) || 0),
           mode: root.querySelector("[name='mode']").value
         };
       }
@@ -238,7 +260,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           if (other.role === member.role) other.role = "crew";
         }
       }
-      ship.crew.push({ id: foundry.utils.randomID(), name: member.name, role: member.role, mode: member.mode, img: member.img ?? "", actorUuid: member.actorUuid ?? "" });
+      ship.crew.push({ id: foundry.utils.randomID(), name: member.name, role: member.role, mode: member.mode, rating: member.rating ?? 0, img: member.img ?? "", actorUuid: member.actorUuid ?? "" });
     });
   }
 
@@ -255,15 +277,32 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _resetEnergy() {
-    await this._updateShip(ship => {
-      const energyMax = (ship.crew ?? []).filter(member => member.mode === "energy").length;
+    await this._updateShip(async ship => {
+      let energyMax = 0;
+
+      for (const member of (ship.crew ?? [])) {
+        if (member.mode !== "energy") continue;
+
+        let rating = Number(member.rating) || 0;
+        if (member.actorUuid) {
+          const actor = await fromUuid(member.actorUuid);
+          if (actor?.type === "npc") {
+            rating = Number(actor.system?.details?.cr ?? 0);
+          } else if (actor?.type === "character") {
+            const classes = actor.system?.classes ?? {};
+            rating = Object.values(classes).reduce((total, entry) => total + (Number(entry.levels) || 0), 0);
+            if (!rating) rating = Number(actor.system?.details?.level ?? actor.system?.attributes?.level ?? 0);
+          }
+        }
+
+        energyMax += getCrewEnergyContribution(rating);
+      }
+
       ship.energy = { value: energyMax };
     });
   }
 
   async _addAction(group) {
-    if (group === "weapons") return this._addWeapon();
-
     const typeResult = await Dialog.prompt({
       title: "Choose Action Type",
       content: `<form>
@@ -306,7 +345,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     };
 
     const extraFields = {
-      attack: `<div class="form-group"><label>Attack Bonus</label><input name="attackBonus" type="number" value="0"></div><div class="form-group"><label>Damage Formula</label><input name="formula" type="text" value="1d6"></div><div class="form-group"><label>Damage / Effect Type</label><input name="effectType" type="text" value=""></div>`,
+      attack: `<div class="form-group"><label>Attack Bonus</label><input name="attackBonus" type="number" value="0"></div><div class="form-group"><label>Damage Formula</label><input name="formula" type="text" value="1d10"></div><div class="form-group"><label>Damage Type</label><input name="effectType" type="text" value="Force"></div><div class="form-group"><label>Range</label><input name="range" type="text" placeholder="120 ft"></div>`,
       heal: `<div class="form-group"><label>Healing Formula</label><input name="formula" type="text" value="1d8"></div><div class="form-group"><label>Target</label><input name="target" type="text" value="One ship system or ally"></div>`,
       movement: `<div class="form-group"><label>Distance / Movement</label><input name="formula" type="text" value="30 ft"></div><div class="form-group"><label>Movement Type</label><input name="effectType" type="text" value="Normal"></div>`,
       repair: `<div class="form-group"><label>Repair Formula</label><input name="formula" type="text" value="1d6"></div><div class="form-group"><label>Repair Target</label><input name="target" type="text" value="Ship hull or system"></div>`,
@@ -335,6 +374,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         attackBonus: Number(html[0].querySelector("[name='attackBonus']")?.value) || 0,
         effectType: html[0].querySelector("[name='effectType']")?.value.trim() || "",
         target: html[0].querySelector("[name='target']")?.value.trim() || "",
+        range: html[0].querySelector("[name='range']")?.value.trim() || "",
         description: html[0].querySelector("[name='description']")?.value.trim() || ""
       })
     });
@@ -373,21 +413,23 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     ship.energy = { value: available - cost };
     await this.actor.setFlag("carnius-exploration-ships", "ship", ship);
 
-    if (group === "weapons") {
+    if (group === "weapons" && (action.actionType === "attack" || action.damage)) {
       const attackBonus = Number(action.attackBonus) || 0;
       const signedBonus = attackBonus >= 0 ? `+${attackBonus}` : `${attackBonus}`;
       const attackRoll = await new Roll(`1d20${signedBonus}`).evaluate();
-      const damageRoll = await new Roll(action.damage || "0").evaluate();
+      const damageFormula = action.formula || action.damage || "0";
+      const damageType = action.effectType || action.damageType || "";
+      const damageRoll = await new Roll(damageFormula).evaluate();
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: this.actor }),
         flavor: `${action.name}${action.range ? ` — Range ${foundry.utils.escapeHTML(action.range)}` : ""}`,
-        content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Attack:</strong> ${attackRoll.total}</p><p><strong>Damage:</strong> ${damageRoll.total}${action.damageType ? ` ${foundry.utils.escapeHTML(action.damageType)}` : ""}</p><p><strong>Energy:</strong> ${cost}</p></div>`,
+        content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Attack:</strong> ${attackRoll.total}</p><p><strong>Damage:</strong> ${damageRoll.total}${damageType ? ` ${foundry.utils.escapeHTML(damageType)}` : ""}</p><p><strong>Energy:</strong> ${cost}</p></div>`,
         rolls: [attackRoll, damageRoll]
       });
       return;
     }
 
-    const actionType = action.actionType || "utility";
+    const actionType = action.actionType === "weapon" ? "attack" : (action.actionType || (action.damage ? "attack" : "utility"));
     const typeLabels = {
       attack: "Attack", heal: "Healing", movement: "Movement", repair: "Repair",
       defense: "Defense", check: "Ability Check", buff: "Buff", debuff: "Debuff",
@@ -419,6 +461,40 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       rolls: roll ? [roll] : []
     });
   }
+
+  async _openCrew(id) {
+    const ship = this.actor.getFlag("carnius-exploration-ships", "ship") ?? {};
+    const member = (ship.crew ?? []).find(entry => entry.id === id);
+    if (!member?.actorUuid) return;
+
+    const actor = await fromUuid(member.actorUuid);
+    if (!actor) return ui.notifications.warn("The linked crew Actor could not be found.");
+    actor.sheet.render(true);
+  }
+
+  async _setCrewRating(id, rating) {
+    await this._updateShip(ship => {
+      const member = (ship.crew ?? []).find(entry => entry.id === id);
+      if (member) member.rating = Math.max(0, Number(rating) || 0);
+    });
+  }
+
+  async _setCrewRole(id, role) {
+    if (!["crew", "captain", "shipwright", "artillerist"].includes(role)) role = "crew";
+
+    await this._updateShip(ship => {
+      ship.crew ??= [];
+      const member = ship.crew.find(entry => entry.id === id);
+      if (!member) return;
+
+      if (role !== "crew") {
+        for (const other of ship.crew) {
+          if (other.id !== id && other.role === role) other.role = "crew";
+        }
+      }
+      member.role = role;
+    });
+  }
 }
 
 Hooks.once("init", () => {
@@ -446,3 +522,9 @@ Hooks.once("init", () => {
     "modules/carnius-exploration-ships/templates/ship-sheet.hbs"
   ]);
 });
+
+function getCrewEnergyContribution(rating) {
+  const value = Number(rating) || 0;
+  if (value < 1) return 0;
+  return Math.floor((value - 1) / 5) + 1;
+}

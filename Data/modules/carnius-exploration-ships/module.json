@@ -1,5 +1,5 @@
 {
-    "id": "carnius-ships",
+    "id": "carnius-exploration-ships",
     "title": "Carnius Ships - A Space Exploration Mod",
     "description": "Adds a custom sheet for special exploration vehicles with crew modes, ship statistics, and categorized actions.",
     "authors": [
@@ -7,7 +7,7 @@
             "name": "Riot361"
         }
     ],
-    "version": "1.0.0",
+    "version": "0.1.0",
     "compatibility": {
         "minimum": "13",
         "verified": "13"

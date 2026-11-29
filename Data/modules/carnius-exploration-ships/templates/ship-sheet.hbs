@@ -101,6 +101,10 @@
               </button>
               <div class="action-details">
                 <strong>{{action.name}}</strong>
+                {{#if action.actionType}}
+                  <small class="action-type-badge"><i class="fas fa-tag"></i> {{action.actionType}}</small>
+                  {{#if action.formula}}<small class="action-formula"><i class="fas fa-calculator"></i> {{action.formula}}</small>{{/if}}
+                {{/if}}
                 {{#if action.damage}}
                   <small class="weapon-summary">
                     <span><i class="fas fa-dice-d20"></i> {{action.attackBonus}} Attack</span>

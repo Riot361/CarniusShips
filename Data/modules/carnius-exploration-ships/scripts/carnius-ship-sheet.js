@@ -264,30 +264,88 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   async _addAction(group) {
     if (group === "weapons") return this._addWeapon();
 
-    const result = await Dialog.prompt({
-      title: `Add ${group === "weapons" ? "Weapon" : "Action"}`,
+    const typeResult = await Dialog.prompt({
+      title: "Choose Action Type",
       content: `<form>
-        <div class="form-group"><label>Name</label><input name="name" type="text"></div>
-        <div class="form-group"><label>Energy Cost</label><input name="cost" type="number" min="0" value="1"></div>
-        <div class="form-group"><label>Description</label><textarea name="description"></textarea></div>
+        <div class="form-group"><label>Action Type</label><select name="actionType">
+          <option value="attack">Attack</option>
+          <option value="heal">Healing</option>
+          <option value="movement">Movement</option>
+          <option value="repair">Repair</option>
+          <option value="defense">Defense</option>
+          <option value="check">Ability Check</option>
+          <option value="buff">Buff</option>
+          <option value="debuff">Debuff</option>
+          <option value="resource">Resource</option>
+          <option value="utility">Utility</option>
+        </select></div>
       </form>`,
-      label: "Add",
-      callback: html => ({
-        name: html[0].querySelector("[name='name']").value.trim(),
-        cost: Math.max(0, Number(html[0].querySelector("[name='cost']").value) || 0),
-        description: html[0].querySelector("[name='description']").value.trim()
-      })
+      label: "Configure",
+      callback: html => html[0].querySelector("[name='actionType']").value
     });
+
+    if (!typeResult) return;
+    const result = await this._configureTypedAction(typeResult);
     if (!result?.name) return;
 
     await this._updateShip(ship => {
       ship[group] ??= [];
-      ship[group].push({ id: foundry.utils.randomID(), name: result.name, cost: result.cost, description: result.description });
+      ship[group].push({
+        id: foundry.utils.randomID(),
+        actionType: typeResult,
+        ...result
+      });
     });
   }
 
+  async _configureTypedAction(actionType) {
+    const labels = {
+      attack: "Attack", heal: "Healing", movement: "Movement", repair: "Repair",
+      defense: "Defense", check: "Ability Check", buff: "Buff", debuff: "Debuff",
+      resource: "Resource", utility: "Utility"
+    };
+
+    const extraFields = {
+      attack: `<div class="form-group"><label>Attack Bonus</label><input name="attackBonus" type="number" value="0"></div><div class="form-group"><label>Damage Formula</label><input name="formula" type="text" value="1d6"></div><div class="form-group"><label>Damage / Effect Type</label><input name="effectType" type="text" value=""></div>`,
+      heal: `<div class="form-group"><label>Healing Formula</label><input name="formula" type="text" value="1d8"></div><div class="form-group"><label>Target</label><input name="target" type="text" value="One ship system or ally"></div>`,
+      movement: `<div class="form-group"><label>Distance / Movement</label><input name="formula" type="text" value="30 ft"></div><div class="form-group"><label>Movement Type</label><input name="effectType" type="text" value="Normal"></div>`,
+      repair: `<div class="form-group"><label>Repair Formula</label><input name="formula" type="text" value="1d6"></div><div class="form-group"><label>Repair Target</label><input name="target" type="text" value="Ship hull or system"></div>`,
+      defense: `<div class="form-group"><label>Defense Bonus</label><input name="formula" type="text" value="+2 AC"></div><div class="form-group"><label>Duration</label><input name="effectType" type="text" value="Until next turn"></div>`,
+      check: `<div class="form-group"><label>Check Formula</label><input name="formula" type="text" value="1d20"></div><div class="form-group"><label>Ability / Skill</label><input name="effectType" type="text" value=""></div>`,
+      buff: `<div class="form-group"><label>Effect Formula</label><input name="formula" type="text" value=""></div><div class="form-group"><label>Duration</label><input name="effectType" type="text" value="Until next turn"></div>`,
+      debuff: `<div class="form-group"><label>Effect Formula</label><input name="formula" type="text" value=""></div><div class="form-group"><label>Duration</label><input name="effectType" type="text" value="Until next turn"></div>`,
+      resource: `<div class="form-group"><label>Resource Formula</label><input name="formula" type="text" value="1"></div><div class="form-group"><label>Resource / Target</label><input name="effectType" type="text" value=""></div>`,
+      utility: `<div class="form-group"><label>Effect / Roll Formula</label><input name="formula" type="text" value=""></div><div class="form-group"><label>Effect Type</label><input name="effectType" type="text" value=""></div>`
+    };
+
+    const result = await Dialog.prompt({
+      title: `Configure ${labels[actionType]} Action`,
+      content: `<form>
+        <div class="form-group"><label>Name</label><input name="name" type="text"></div>
+        <div class="form-group"><label>Energy Cost</label><input name="cost" type="number" min="0" value="1"></div>
+        ${extraFields[actionType] ?? ""}
+        <div class="form-group"><label>Target</label><input name="target" type="text" value=""></div>
+        <div class="form-group"><label>Description</label><textarea name="description"></textarea></div>
+      </form>`,
+      label: "Add Action",
+      callback: html => ({
+        name: html[0].querySelector("[name='name']").value.trim(),
+        cost: Math.max(0, Number(html[0].querySelector("[name='cost']")?.value) || 0),
+        formula: html[0].querySelector("[name='formula']")?.value.trim() || "",
+        attackBonus: Number(html[0].querySelector("[name='attackBonus']")?.value) || 0,
+        effectType: html[0].querySelector("[name='effectType']")?.value.trim() || "",
+        target: html[0].querySelector("[name='target']")?.value.trim() || "",
+        description: html[0].querySelector("[name='description']")?.value.trim() || ""
+      })
+    });
+
+    return result;
+  }
+
   async _removeAction(group, id) {
-    await this._updateShip(ship => { ship[group] = (ship[group] ?? []).filter(action => action.id !== id); });
+    await this._updateShip(ship => {
+      ship[group] = (ship[group] ?? []).filter(action => action.id !== id);
+    });
   }
 
   async _useAction(group, id) {
@@ -320,95 +378,45 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const signedBonus = attackBonus >= 0 ? `+${attackBonus}` : `${attackBonus}`;
       const attackRoll = await new Roll(`1d20${signedBonus}`).evaluate();
       const damageRoll = await new Roll(action.damage || "0").evaluate();
-
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: this.actor }),
         flavor: `${action.name}${action.range ? ` — Range ${foundry.utils.escapeHTML(action.range)}` : ""}`,
-        content: `<div class="carnius-action">
-          <h3>${foundry.utils.escapeHTML(action.name)}</h3>
-          <p><strong>Attack:</strong> ${attackRoll.total} <small>(1d20 ${signedBonus})</small></p>
-          <p><strong>Damage:</strong> ${damageRoll.total}${action.damageType ? ` ${foundry.utils.escapeHTML(action.damageType)}` : ""} <small>(${foundry.utils.escapeHTML(action.damage || "0")})</small></p>
-          <p><strong>Energy:</strong> ${cost}</p>
-          ${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}
-        </div>`,
+        content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Attack:</strong> ${attackRoll.total}</p><p><strong>Damage:</strong> ${damageRoll.total}${action.damageType ? ` ${foundry.utils.escapeHTML(action.damageType)}` : ""}</p><p><strong>Energy:</strong> ${cost}</p></div>`,
         rolls: [attackRoll, damageRoll]
       });
       return;
     }
 
+    const actionType = action.actionType || "utility";
+    const typeLabels = {
+      attack: "Attack", heal: "Healing", movement: "Movement", repair: "Repair",
+      defense: "Defense", check: "Ability Check", buff: "Buff", debuff: "Debuff",
+      resource: "Resource", utility: "Utility"
+    };
+
+    let roll = null;
+    let resultDetails = "";
+    if (actionType === "attack") {
+      const attackBonus = Number(action.attackBonus) || 0;
+      const signedBonus = attackBonus >= 0 ? `+${attackBonus}` : `${attackBonus}`;
+      const attackRoll = await new Roll(`1d20${signedBonus}`).evaluate();
+      const damageRoll = await new Roll(action.formula || "0").evaluate();
+      roll = damageRoll;
+      resultDetails = `<p><strong>Attack:</strong> ${attackRoll.total} <small>(1d20 ${signedBonus})</small></p><p><strong>Effect:</strong> ${damageRoll.total}${action.effectType ? ` ${foundry.utils.escapeHTML(action.effectType)}` : ""}</p>`;
+    } else if (action.formula) {
+      try {
+        roll = await new Roll(action.formula).evaluate();
+        resultDetails = `<p><strong>Roll / Result:</strong> ${roll.total} <small>(${foundry.utils.escapeHTML(action.formula)})</small></p>`;
+      } catch (error) {
+        resultDetails = `<p><strong>Configuration:</strong> ${foundry.utils.escapeHTML(action.formula)}</p>`;
+      }
+    }
+
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-      content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Energy:</strong> ${cost}</p>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`
-    });
-  }
-
-  async _openCrew(id) {
-    const ship = this.actor.getFlag("carnius-exploration-ships", "ship") ?? {};
-    const member = (ship.crew ?? []).find(entry => entry.id === id);
-    if (!member?.actorUuid) return;
-
-    const actor = await fromUuid(member.actorUuid);
-    if (!actor) return ui.notifications.warn("The linked crew Actor could not be found.");
-    actor.sheet.render(true);
-  }
-
-  async _setCrewRole(id, role) {
-    if (!["crew", "captain", "shipwright", "artillerist"].includes(role)) role = "crew";
-
-    await this._updateShip(ship => {
-      ship.crew ??= [];
-      const member = ship.crew.find(entry => entry.id === id);
-      if (!member) return;
-
-      if (role !== "crew") {
-        for (const other of ship.crew) {
-          if (other.id !== id && other.role === role) {
-            other.role = "crew";
-          }
-        }
-      }
-      member.role = role;
-    });
-  }
-
-  async _addWeapon() {
-    const result = await Dialog.prompt({
-      title: "Configure Weapon Attack",
-      content: `<form>
-        <div class="form-group"><label>Weapon Name</label><input name="name" type="text" placeholder="Laser Cannon"></div>
-        <div class="form-group"><label>Energy Cost</label><input name="cost" type="number" min="0" value="3"></div>
-        <div class="form-group"><label>Attack Bonus</label><input name="attackBonus" type="number" value="0"></div>
-        <div class="form-group"><label>Damage Formula</label><input name="damage" type="text" value="1d10"></div>
-        <div class="form-group"><label>Damage Type</label><input name="damageType" type="text" value="Force"></div>
-        <div class="form-group"><label>Range</label><input name="range" type="text" placeholder="120 ft"></div>
-        <div class="form-group"><label>Versatile / Additional Effect</label><textarea name="description"></textarea></div>
-      </form>`,
-      label: "Create Weapon",
-      callback: html => ({
-        name: html[0].querySelector("[name='name']").value.trim(),
-        cost: Math.max(0, Number(html[0].querySelector("[name='cost']").value) || 0),
-        attackBonus: Number(html[0].querySelector("[name='attackBonus']").value) || 0,
-        damage: html[0].querySelector("[name='damage']").value.trim() || "0",
-        damageType: html[0].querySelector("[name='damageType']").value.trim() || "",
-        range: html[0].querySelector("[name='range']").value.trim(),
-        description: html[0].querySelector("[name='description']").value.trim()
-      })
-    });
-
-    if (!result?.name) return;
-
-    await this._updateShip(ship => {
-      ship.weapons ??= [];
-      ship.weapons.push({
-        id: foundry.utils.randomID(),
-        name: result.name,
-        cost: result.cost,
-        attackBonus: result.attackBonus,
-        damage: result.damage,
-        damageType: result.damageType,
-        range: result.range,
-        description: result.description
-      });
+      flavor: `${typeLabels[actionType]} Action`,
+      content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Type:</strong> ${typeLabels[actionType]}</p>${action.target ? `<p><strong>Target:</strong> ${foundry.utils.escapeHTML(action.target)}</p>` : ""}${action.effectType ? `<p><strong>Effect:</strong> ${foundry.utils.escapeHTML(action.effectType)}</p>` : ""}${resultDetails}<p><strong>Energy:</strong> ${cost}</p>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`,
+      rolls: roll ? [roll] : []
     });
   }
 }

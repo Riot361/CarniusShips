@@ -410,6 +410,15 @@
   color: #fbbf24;
 }
 
+.carnius-ship-sheet .action-type-badge,
+.carnius-ship-sheet .action-formula {
+  display: inline-block;
+  margin-top: 0.12rem;
+  margin-right: 0.5rem;
+  color: #cbd5e1;
+  text-transform: capitalize;
+}
+
 /* General controls and empty states */
 .carnius-ship-sheet .icon-button {
   width: 2rem;

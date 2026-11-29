@@ -121,33 +121,26 @@
               {{/if}}
               {{#if member.missing}}<small class="status-chip state-uncrewed missing-link"><i class="fas fa-link-slash" aria-hidden="true"></i> Linked Actor missing</small>{{/if}}
             </div>
-            {{#unless member.linked}}
-              <label class="crew-rating"><span>CR / Level</span><input type="number" min="0" step="0.25" data-crew-rating="{{member.id}}" value="{{member.rating}}"></label>
-            {{else}}
+            <div class="crew-meta">
+              <span class="status-chip crew-role-chip role-{{member.role}}"><i class="fas {{#if (eq member.role "captain")}}fa-anchor{{else if (eq member.role "shipwright")}}fa-gears{{else if (eq member.role "artillerist")}}fa-crosshairs{{else}}fa-user{{/if}}" aria-hidden="true"></i> {{member.role}}</span>
+              {{#unless (eq member.role "crew")}}<span class="status-chip crew-ability-chip" title="Specialist stat">{{member.ability}}</span>{{/unless}}
               <span class="crew-rating-value">CR / Level {{member.rating}} · {{member.energyContribution}} Energy</span>
-            {{/unless}}
-            <select class="crew-role" data-crew-role="{{member.id}}">
-              <option value="crew" {{#if (eq member.role "crew")}}selected{{/if}}>Crew</option>
-              <option value="captain" {{#if (eq member.role "captain")}}selected{{/if}}>Captain</option>
-              <option value="shipwright" {{#if (eq member.role "shipwright")}}selected{{/if}}>Shipwright</option>
-              <option value="artillerist" {{#if (eq member.role "artillerist")}}selected{{/if}}>Artillerist</option>
-            </select>
+            </div>
             <button type="button" class="crew-mode {{member.mode}}" data-action="setCrewMode" data-crew-id="{{member.id}}" title="Toggle between Energy and Somatic">
               {{#if (eq member.mode "energy")}}<i class="fas fa-bolt" aria-hidden="true"></i> Energy{{else}}<i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic{{/if}}
+            </button>
+            <button type="button" class="icon-button edit" data-action="editCrew" data-crew-id="{{member.id}}" title="Edit Crew">
+              <i class="fas fa-edit"></i>
             </button>
             <button type="button" class="icon-button remove" data-action="removeCrew" data-crew-id="{{member.id}}" title="Remove Crew">
               <i class="fas fa-trash"></i>
             </button>
-            {{#unless (eq member.role "crew")}}
-              <select class="crew-stat" data-crew-ability="{{member.id}}" title="Specialist stat">
-                <option value="str" {{#if (eq member.ability "str")}}selected{{/if}}>STR</option>
-                <option value="dex" {{#if (eq member.ability "dex")}}selected{{/if}}>DEX</option>
-                <option value="con" {{#if (eq member.ability "con")}}selected{{/if}}>CON</option>
-                <option value="int" {{#if (eq member.ability "int")}}selected{{/if}}>INT</option>
-                <option value="wis" {{#if (eq member.ability "wis")}}selected{{/if}}>WIS</option>
-                <option value="cha" {{#if (eq member.ability "cha")}}selected{{/if}}>CHA</option>
-              </select>
-            {{/unless}}
+            {{#if member.somaticFunction}}
+              <div class="crew-somatic {{#if (eq member.mode "somatic")}}active{{/if}}">
+                <span><i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic Function</span>
+                <p>{{member.somaticFunction}}</p>
+              </div>
+            {{/if}}
           </div>
         {{else}}
           <p class="empty-state">No crew assigned.</p>

@@ -41,6 +41,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       changePortrait() { return this._changePortrait(); },
       addCrew() { return this._addCrew(); },
       removeCrew(event, target) { return this._removeCrew(target.dataset.crewId); },
+      editCrew(event, target) { return this._editCrew(target.dataset.crewId); },
       openCrew(event, target) { return this._openCrew(target.dataset.crewId); },
       setCrewMode(event, target) { return this._toggleCrewMode(target.dataset.crewId); },
       resetEnergy() { return this._resetEnergy(); },
@@ -169,9 +170,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         role: CREW_ROLE_KEYS.includes(member.role) ? member.role : "crew",
         ability: member.ability || "wis",
       };
-      if (!normalizedMember.actorUuid) return { ...normalizedMember, linked: false };
+      if (!normalizedMember.actorUuid) return { ...normalizedMember, linked: false, energyContribution: getCrewEnergyContribution(normalizedMember.rating) };
       const actor = await fromUuid(normalizedMember.actorUuid);
-      if (!actor) return { ...normalizedMember, linked: true, missing: true };
+      if (!actor) return { ...normalizedMember, linked: true, missing: true, energyContribution: getCrewEnergyContribution(normalizedMember.rating) };
 
       const rating = getActorRating(actor, normalizedMember.rating);
 
@@ -284,9 +285,6 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const name = input.value.trim();
       return name ? this.actor.update({ name }) : this.render();
     }
-    if (data.crewRole) return this._setCrewRole(data.crewRole, input.value);
-    if (data.crewRating) return this._setCrewRating(data.crewRating, input.value);
-    if (data.crewAbility) return this._setCrewAbility(data.crewAbility, input.value);
   }
 
   _changePortrait() {
@@ -304,41 +302,59 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     await this.actor.setFlag(MODULE_ID, "ship", ship);
   }
 
-  async _addCrew() {
+  /** Add Crew and Edit Crew share one dialog; `existing` pre-fills it. Resolves with the new fields, or null. */
+  async _promptCrew(existing = null) {
     const esc = foundry.utils.escapeHTML;
+    const sel = (current, value) => current === value ? "selected" : "";
     const actors = game.actors
       .filter(actor => ["character", "npc"].includes(actor.type))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const roleOptions = CREW_ROLE_KEYS.map(role => `<option value="${role}">${esc(CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles[role].label)}</option>`).join("");
+    const roles = CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles;
+    const role = CREW_ROLE_KEYS.includes(existing?.role) ? existing.role : "crew";
+    const ability = ABILITY_KEYS.includes(existing?.ability) ? existing.ability : "wis";
+    const mode = existing?.mode === "somatic" ? "somatic" : "energy";
 
     const form = await promptForm({
-      title: "Add Crew",
-      label: "Add Crew",
+      title: existing ? "Edit Crew" : "Add Crew",
+      label: existing ? "Save Crew" : "Add Crew",
       content: `
         <div class="form-group"><label>Linked Actor</label><select name="actorUuid">
           <option value="">Custom crew record</option>
-          ${actors.map(actor => `<option value="${esc(actor.uuid)}">${esc(actor.name)}</option>`).join("")}
+          ${actors.map(actor => `<option value="${esc(actor.uuid)}" ${sel(existing?.actorUuid, actor.uuid)}>${esc(actor.name)}</option>`).join("")}
         </select></div>
-        <div class="form-group"><label>Name</label><input name="name" type="text"></div>
-        <div class="form-group"><label>Role</label><select name="role">${roleOptions}</select></div>
-        <div class="form-group"><label>Mode</label><select name="mode"><option value="energy">Energy</option><option value="somatic">Somatic</option></select></div>
-        <div class="form-group"><label>CR / Level</label><input name="rating" type="number" min="0" step="0.25" value="1"></div>`
+        <div class="form-group"><label>Name</label><input name="name" type="text" value="${esc(existing?.name ?? "")}"></div>
+        <div class="form-group"><label>Role</label><select name="role">${CREW_ROLE_KEYS.map(key => `<option value="${key}" ${sel(role, key)}>${esc(roles[key].label)}</option>`).join("")}</select></div>
+        <div class="form-group"><label>Specialist Stat</label><select name="ability">${ABILITY_KEYS.map(key => `<option value="${key}" ${sel(ability, key)}>${key.toUpperCase()}</option>`).join("")}</select></div>
+        <div class="form-group"><label>Mode</label><select name="mode"><option value="energy" ${sel(mode, "energy")}>Energy</option><option value="somatic" ${sel(mode, "somatic")}>Somatic</option></select></div>
+        <div class="form-group"><label>CR / Level</label><input name="rating" type="number" min="0" step="0.25" value="${esc(existing?.rating ?? 1)}"></div>
+        <div class="form-group"><label>Somatic Function</label><textarea name="somaticFunction" rows="3" placeholder="What does this crew member do in Somatic mode?">${esc(existing?.somaticFunction ?? "")}</textarea></div>`
     });
-    if (!form) return;
+    if (!form) return null;
 
-    let member = {
+    const member = {
       actorUuid: form.actorUuid || "",
       name: (form.name ?? "").trim(),
       role: CREW_ROLE_KEYS.includes(form.role) ? form.role : "crew",
+      ability: ABILITY_KEYS.includes(form.ability) ? form.ability : "wis",
       mode: form.mode === "somatic" ? "somatic" : "energy",
       rating: Math.max(0, Number(form.rating) || 0),
+      somaticFunction: (form.somaticFunction ?? "").trim(),
       img: ""
     };
     if (member.actorUuid) {
       const actor = await fromUuid(member.actorUuid);
-      if (actor) member = { ...member, name: member.name || actor.name, img: actor.img, actorUuid: actor.uuid };
+      if (actor) Object.assign(member, { name: member.name || actor.name, img: actor.img, actorUuid: actor.uuid });
     }
-    if (!member.name) return ui.notifications.warn("Enter a crew name or select an actor.");
+    if (!member.name) {
+      ui.notifications.warn("Enter a crew name or select an actor.");
+      return null;
+    }
+    return member;
+  }
+
+  async _addCrew() {
+    const member = await this._promptCrew();
+    if (!member) return;
 
     await this._updateShip(ship => {
       ship.crew ??= [];
@@ -346,12 +362,29 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         ui.notifications.info(`${member.name} is already assigned to this ship.`);
         return;
       }
-      if (member.role !== "crew") {
-        for (const other of ship.crew) {
-          if (other.role === member.role) other.role = "crew";
-        }
+      claimRole(ship.crew, member.role, null);
+      ship.crew.push({ id: foundry.utils.randomID(), ...member });
+    });
+  }
+
+  async _editCrew(id) {
+    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
+    const existing = (ship.crew ?? []).find(entry => entry.id === id);
+    if (!existing) return;
+
+    const member = await this._promptCrew(existing);
+    if (!member) return;
+
+    await this._updateShip(current => {
+      const target = (current.crew ?? []).find(entry => entry.id === id);
+      if (!target) return;
+      if (member.actorUuid && current.crew.some(entry => entry.id !== id && entry.actorUuid === member.actorUuid)) {
+        ui.notifications.info(`${member.name} is already assigned to this ship.`);
+        return;
       }
-      ship.crew.push({ id: foundry.utils.randomID(), name: member.name, role: member.role, mode: member.mode, rating: member.rating, img: member.img, actorUuid: member.actorUuid });
+      claimRole(current.crew, member.role, id);
+      // Keep the stored portrait for custom records; linked actors supply their own.
+      Object.assign(target, member, { img: member.img || (member.actorUuid ? "" : target.img ?? "") });
     });
   }
 
@@ -566,39 +599,6 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     actor.sheet.render(true);
   }
 
-  async _setCrewRating(id, rating) {
-    await this._updateShip(ship => {
-      const member = (ship.crew ?? []).find(entry => entry.id === id);
-      if (member) member.rating = Math.max(0, Number(rating) || 0);
-    });
-  }
-
-  async _setCrewRole(id, role) {
-    if (!CREW_ROLE_KEYS.includes(role)) role = "crew";
-
-    await this._updateShip(ship => {
-      ship.crew ??= [];
-      const member = ship.crew.find(entry => entry.id === id);
-      if (!member) return;
-
-      if (role !== "crew") {
-        for (const other of ship.crew) {
-          if (other.id !== id && other.role === role) other.role = "crew";
-        }
-      }
-      member.role = role;
-      if (role === "crew") member.ability = undefined;
-    });
-  }
-
-  async _setCrewAbility(id, ability) {
-    if (!ABILITY_KEYS.includes(ability)) return;
-    await this._updateShip(ship => {
-      const member = (ship.crew ?? []).find(entry => entry.id === id);
-      if (member) member.ability = ability;
-    });
-  }
-
   async _editAction(group, id) {
     const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
     const action = (ship[group] ?? []).find(entry => entry.id === id);
@@ -793,6 +793,14 @@ Hooks.once("init", () => {
     "modules/carnius-exploration-ships/templates/ship-sheet.hbs"
   ]);
 });
+
+/** Each specialist role has one holder: demotes anyone else (other than `exceptId`) holding `role`. */
+function claimRole(crew, role, exceptId) {
+  if (role === "crew") return;
+  for (const other of crew) {
+    if (other.id !== exceptId && other.role === role) other.role = "crew";
+  }
+}
 
 function getCrewEnergyContribution(rating) {
   const value = Number(rating) || 0;

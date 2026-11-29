@@ -11,21 +11,44 @@ const ACTION_GROUPS = {
   weapons: { title: "Weapons", icon: "fa-crosshairs" }
 };
 const SHEET_PAGES = ["overview", "crew", ...Object.keys(ACTION_GROUPS), "modules"];
+/** Hull and shields share one card; `source` is the ship field, `fields` are [label, key] inputs. */
 const POOLS = {
   hull: {
-    label: "Hull",
+    label: "Hull", icon: "fa-ship", source: "hp", ariaLabel: "Hull HP",
+    fields: [["HP", "value"], ["Max", "max"], ["Temp", "temp"]],
+    damageTitle: "Damage Hull (temporary HP is lost first)", repairTitle: "Repair Hull",
     states: { healthy: "Intact", damaged: "Damaged", critical: "Critical", destroyed: "Destroyed", none: "Not set" }
   },
   shields: {
-    label: "Shields",
+    label: "Shields", icon: "fa-shield-halved", source: "shields", ariaLabel: "Shields",
+    fields: [["Shields", "value"], ["Max", "max"]],
+    damageTitle: "Damage Shields", repairTitle: "Restore Shields",
     states: { healthy: "Fully charged", damaged: "Reduced", critical: "Low", destroyed: "Down", none: "No shields" }
   }
 };
-const ACTION_TYPE_LABELS = {
-  attack: "Attack", heal: "Healing", movement: "Movement", repair: "Repair",
-  defense: "Defense", check: "Ability Check", buff: "Buff", debuff: "Debuff",
-  resource: "Resource", utility: "Utility"
+// [ship field, label, placeholder]
+const DEFENCE_FIELDS = [
+  ["resistances", "Resistances", "e.g. fire, necrotic"],
+  ["immunities", "Immunities", "e.g. poison, psychic"],
+  ["vulnerabilities", "Vulnerabilities", "e.g. lightning"],
+  ["conditionImmunities", "Condition Immunities", "e.g. charmed, frightened"]
+];
+
+// formula / effect: [dialog label, default for new actions, icon]. `attack` adds Attack Bonus and Range.
+const DURATION = ["Duration", "Until next turn", "fa-hourglass-half"];
+const ACTION_TYPES = {
+  attack: { label: "Attack", attack: true, formula: ["Damage Formula", "1d10", "fa-burst"], effect: ["Damage Type", "Force", ""] },
+  heal: { label: "Healing", formula: ["Healing Formula", "1d8", "fa-heart-pulse"], target: "One ship system or ally" },
+  movement: { label: "Movement", formula: ["Distance / Movement", "30 ft", "fa-route"], effect: ["Movement Type", "Normal", "fa-compass"] },
+  repair: { label: "Repair", formula: ["Repair Formula", "1d6", "fa-screwdriver-wrench"], target: "Ship hull or system" },
+  defense: { label: "Defense", formula: ["Defense Bonus", "+2 AC", "fa-shield-halved"], effect: DURATION },
+  check: { label: "Ability Check", formula: ["Check Formula", "1d20", "fa-dice-d20"], effect: ["Ability / Skill", "", "fa-list-check"] },
+  buff: { label: "Buff", formula: ["Effect Formula", "", "fa-wand-sparkles"], effect: DURATION },
+  debuff: { label: "Debuff", formula: ["Effect Formula", "", "fa-wand-sparkles"], effect: DURATION },
+  resource: { label: "Resource", formula: ["Resource Formula", "1", "fa-coins"], effect: ["Resource / Target", "", "fa-box"] },
+  utility: { label: "Utility", formula: ["Effect / Roll Formula", "", "fa-calculator"], effect: ["Effect Type", "", "fa-tag"] }
 };
+const ACTION_TYPE_LABELS = Object.fromEntries(Object.entries(ACTION_TYPES).map(([key, type]) => [key, type.label]));
 
 class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static DEFAULT_OPTIONS = {
@@ -39,24 +62,24 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Click handling is delegated by ApplicationV2 and bound once; `this` is the sheet.
     actions: {
       changePortrait() { return this._changePortrait(); },
-      addCrew() { return this._addCrew(); },
+      addCrew() { return this._editCrew(); },
       removeCrew(event, target) { return this._removeCrew(target.dataset.crewId); },
       editCrew(event, target) { return this._editCrew(target.dataset.crewId); },
       openCrew(event, target) { return this._openCrew(target.dataset.crewId); },
       setCrewMode(event, target) { return this._toggleCrewMode(target.dataset.crewId); },
       resetEnergy() { return this._resetEnergy(); },
-      addAction(event, target) { return this._addAction(target.dataset.group); },
+      addAction(event, target) { return this._editAction(target.dataset.group); },
       removeAction(event, target) { return this._removeAction(target.dataset.group, target.dataset.actionId); },
       editAction(event, target) { return this._editAction(target.dataset.group, target.dataset.actionId); },
       useAction(event, target) { return this._useAction(target.dataset.group, target.dataset.actionId); },
       addModule() { return this._addModule(); },
       editModule(event, target) { return this._editModule(target.dataset.moduleId); },
-      damageModule(event, target) { return this._damageModule(target.dataset.moduleId); },
-      repairModule(event, target) { return this._repairModule(target.dataset.moduleId); },
+      damageModule(event, target) { return this._adjustModule(target.dataset.moduleId, false); },
+      repairModule(event, target) { return this._adjustModule(target.dataset.moduleId, true); },
       removeModule(event, target) { return this._removeModule(target.dataset.moduleId); },
       togglePower(event, target) { return this._toggleModulePower(target.dataset.moduleId); },
-      damagePool(event, target) { return this._damagePool(target.dataset.pool); },
-      repairPool(event, target) { return this._repairPool(target.dataset.pool); },
+      damagePool(event, target) { return this._adjustPool(target.dataset.pool, false); },
+      repairPool(event, target) { return this._adjustPool(target.dataset.pool, true); },
       showPage(event, target) { return this._showPage(target.dataset.page); }
     }
   };
@@ -73,7 +96,6 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const stored = this.actor.getFlag(MODULE_ID, "ship") ?? {};
     const ship = await this._prepareCrewLinks(foundry.utils.mergeObject({
       armorClass: 10,
       hp: { value: 0, max: 0, temp: 0 },
@@ -89,13 +111,13 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       captainActions: [],
       shipActions: [],
       weapons: []
-    }, stored, { inplace: false }));
+    }, this._ship(), { inplace: false }));
     context.ship = ship;
     context.actorName = this.actor.name;
     context.portrait = this.actor.img || "icons/svg/mystery-man.svg";
     context.activePage = this._activePage;
-    context.hull = preparePool("hull", ship.hp?.value, ship.hp?.max, ship.hp?.temp);
-    context.shields = preparePool("shields", ship.shields?.value, ship.shields?.max);
+    context.pools = Object.keys(POOLS).map(kind => preparePool(kind, ship));
+    context.defences = DEFENCE_FIELDS.map(([field, label, placeholder]) => ({ field, label, placeholder, value: ship[field] }));
 
     // One pass over the crew: role holders, role counts and energy totals.
     const crewCounts = { crew: 0, captain: 0, shipwright: 0, artillerist: 0 };
@@ -141,13 +163,28 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           moduleName: action.moduleId ? (module?.name || "Unknown Module") : "",
           moduleDestroyed: module?.destroyed ?? false,
           moduleOffline: module?.offline ?? false,
-          status
+          status,
+          statusChip: {
+            automated: { state: "automated", icon: "fa-robot", text: "Automated" },
+            uncrewed: { state: "uncrewed", icon: "fa-user-slash", text: `Needs ${roles[role].label}` },
+            disabled: { state: "destroyed", icon: "fa-skull", text: "Disabled" }
+          }[status] ?? null
         };
       });
 
       context.actionGroups[key] = { key, ...definition, role, roleLabel: roles[role].label, roleAssigned: crewed, roleHolderName: holder?.name ?? "" };
       context.roleSummary.push({ label: roles[role].label, icon: definition.icon, count: crewCounts[role], assigned: crewed });
     }
+
+    context.tabs = [
+      { key: "overview", title: "Overview", icon: "fa-heart-pulse" },
+      { key: "crew", title: "Crew", icon: "fa-users" },
+      ...Object.values(context.actionGroups).map(group => ({
+        key: group.key, title: group.title, icon: group.icon,
+        warning: group.roleAssigned ? "" : `Uncrewed: requires ${group.roleLabel}`
+      })),
+      { key: "modules", title: "Modules", icon: "fa-microchip" }
+    ].map(tab => ({ ...tab, active: tab.key === this._activePage }));
 
     const storedEnergy = ship.energy?.value;
     const energyValue = storedEnergy == null ? energyMax : Math.max(0, Math.min(Number(storedEnergy) || 0, energyMax));
@@ -157,7 +194,6 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     context.energyGross = energyGross;
     context.energyDrain = energyDrain;
     context.energyGeneration = energyGeneration;
-    context.energyCrewCount = energyGross;
     context.somaticCrewCount = somaticCrewCount;
     context.energyState = energyMax <= 0 ? (energyGross + energyGeneration > 0 ? "empty" : "none") : energyValue <= 0 ? "empty" : energyValue < energyMax ? "partial" : "full";
     context.crewRoles = roles;
@@ -167,29 +203,23 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _prepareCrewLinks(ship) {
+    const roles = CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles;
     const crew = await Promise.all((ship.crew ?? []).map(async member => {
-      const normalizedMember = {
+      const role = CREW_ROLE_KEYS.includes(member.role) ? member.role : "crew";
+      const prepared = {
         ...member,
         rating: Number(member.rating) || 0,
-        role: CREW_ROLE_KEYS.includes(member.role) ? member.role : "crew",
+        role,
+        roleIcon: roles[role].icon,
         ability: member.ability || "wis",
+        linked: Boolean(member.actorUuid),
+        missing: false
       };
-      if (!normalizedMember.actorUuid) return { ...normalizedMember, linked: false, energyContribution: getCrewEnergyContribution(normalizedMember.rating) };
-      const actor = await fromUuid(normalizedMember.actorUuid);
-      if (!actor) return { ...normalizedMember, linked: true, missing: true, energyContribution: getCrewEnergyContribution(normalizedMember.rating) };
-
-      const rating = getActorRating(actor, normalizedMember.rating);
-
-      return {
-        ...normalizedMember,
-        name: actor.name,
-        img: actor.img,
-        rating,
-        energyContribution: getCrewEnergyContribution(rating),
-        linked: true,
-        missing: false,
-        actorType: actor.type
-      };
+      const actor = prepared.linked ? await fromUuid(prepared.actorUuid) : null;
+      if (prepared.linked && !actor) prepared.missing = true;
+      else if (actor) Object.assign(prepared, { name: actor.name, img: actor.img, rating: getActorRating(actor, prepared.rating), actorType: actor.type });
+      prepared.energyContribution = getCrewEnergyContribution(prepared.rating);
+      return prepared;
     }));
     return { ...ship, crew };
   }
@@ -244,24 +274,25 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     // Delegated listeners are bound once on the persistent window element;
     // part re-renders only replace the inner DOM, so nothing is rebound per render.
+    const sectionOf = event => event.target.closest?.(".crew-section");
     root.addEventListener("change", event => this._onSheetChange(event));
     root.addEventListener("dragenter", event => {
-      const section = event.target.closest?.(".crew-section");
+      const section = sectionOf(event);
       if (!section) return;
       event.preventDefault();
       section.classList.add("drag-over");
     });
     root.addEventListener("dragover", event => {
-      if (!event.target.closest?.(".crew-section")) return;
+      if (!sectionOf(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     });
     root.addEventListener("dragleave", event => {
-      const section = event.target.closest?.(".crew-section");
+      const section = sectionOf(event);
       if (section && !section.contains(event.relatedTarget)) section.classList.remove("drag-over");
     });
     root.addEventListener("drop", event => {
-      const section = event.target.closest?.(".crew-section");
+      const section = sectionOf(event);
       if (!section) return;
       section.classList.remove("drag-over");
       this._onDrop(event);
@@ -300,38 +331,35 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }).render({ force: true });
   }
 
+  _ship() {
+    return this.actor.getFlag(MODULE_ID, "ship") ?? {};
+  }
+
   async _updateShip(mutator) {
-    const ship = foundry.utils.deepClone(this.actor.getFlag(MODULE_ID, "ship") ?? {});
+    const ship = foundry.utils.deepClone(this._ship());
     await mutator(ship);
     await this.actor.setFlag(MODULE_ID, "ship", ship);
   }
 
   /** Add Crew and Edit Crew share one dialog; `existing` pre-fills it. Resolves with the new fields, or null. */
   async _promptCrew(existing = null) {
-    const esc = foundry.utils.escapeHTML;
-    const sel = (current, value) => current === value ? "selected" : "";
     const actors = game.actors
       .filter(actor => ["character", "npc"].includes(actor.type))
       .sort((a, b) => a.name.localeCompare(b.name));
     const roles = CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles;
-    const role = CREW_ROLE_KEYS.includes(existing?.role) ? existing.role : "crew";
-    const ability = ABILITY_KEYS.includes(existing?.ability) ? existing.ability : "wis";
-    const mode = existing?.mode === "somatic" ? "somatic" : "energy";
 
     const form = await promptForm({
       title: existing ? "Edit Crew" : "Add Crew",
       label: existing ? "Save Crew" : "Add Crew",
-      content: `
-        <div class="form-group"><label>Linked Actor</label><select name="actorUuid">
-          <option value="">Custom crew record</option>
-          ${actors.map(actor => `<option value="${esc(actor.uuid)}" ${sel(existing?.actorUuid, actor.uuid)}>${esc(actor.name)}</option>`).join("")}
-        </select></div>
-        <div class="form-group"><label>Name</label><input name="name" type="text" value="${esc(existing?.name ?? "")}"></div>
-        <div class="form-group"><label>Role</label><select name="role">${CREW_ROLE_KEYS.map(key => `<option value="${key}" ${sel(role, key)}>${esc(roles[key].label)}</option>`).join("")}</select></div>
-        <div class="form-group"><label>Specialist Stat</label><select name="ability">${ABILITY_KEYS.map(key => `<option value="${key}" ${sel(ability, key)}>${key.toUpperCase()}</option>`).join("")}</select></div>
-        <div class="form-group"><label>Mode</label><select name="mode"><option value="energy" ${sel(mode, "energy")}>Energy</option><option value="somatic" ${sel(mode, "somatic")}>Somatic</option></select></div>
-        <div class="form-group"><label>CR / Level</label><input name="rating" type="number" min="0" step="0.25" value="${esc(existing?.rating ?? 1)}"></div>
-        <div class="form-group"><label>Somatic Function</label><textarea name="somaticFunction" rows="3" placeholder="What does this crew member do in Somatic mode?">${esc(existing?.somaticFunction ?? "")}</textarea></div>`
+      content: [
+        selectField("Linked Actor", "actorUuid", [["", "Custom crew record"], ...actors.map(actor => [actor.uuid, actor.name])], existing?.actorUuid ?? ""),
+        inputField("Name", "name", existing?.name),
+        selectField("Role", "role", CREW_ROLE_KEYS.map(key => [key, roles[key].label]), existing?.role),
+        selectField("Specialist Stat", "ability", ABILITY_KEYS.map(key => [key, key.toUpperCase()]), existing?.ability ?? "wis"),
+        selectField("Mode", "mode", [["energy", "Energy"], ["somatic", "Somatic"]], existing?.mode),
+        inputField("CR / Level", "rating", existing?.rating ?? 1, { type: "number", attrs: 'min="0" step="0.25"' }),
+        textareaField("Somatic Function", "somaticFunction", existing?.somaticFunction, 'rows="3" placeholder="What does this crew member do in Somatic mode?"')
+      ].join("")
     });
     if (!form) return null;
 
@@ -356,39 +384,26 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return member;
   }
 
-  async _addCrew() {
-    const member = await this._promptCrew();
-    if (!member) return;
-
-    await this._updateShip(ship => {
-      ship.crew ??= [];
-      if (member.actorUuid && ship.crew.some(entry => entry.actorUuid === member.actorUuid)) {
-        ui.notifications.info(`${member.name} is already assigned to this ship.`);
-        return;
-      }
-      claimRole(ship.crew, member.role, null);
-      ship.crew.push({ id: foundry.utils.randomID(), ...member });
-    });
-  }
-
-  async _editCrew(id) {
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const existing = (ship.crew ?? []).find(entry => entry.id === id);
-    if (!existing) return;
+  /** Adds a crew member, or edits the one with `id`. */
+  async _editCrew(id = null) {
+    const existing = id ? byId(this._ship().crew, id) : null;
+    if (id && !existing) return;
 
     const member = await this._promptCrew(existing);
     if (!member) return;
 
-    await this._updateShip(current => {
-      const target = (current.crew ?? []).find(entry => entry.id === id);
-      if (!target) return;
-      if (member.actorUuid && current.crew.some(entry => entry.id !== id && entry.actorUuid === member.actorUuid)) {
+    await this._updateShip(ship => {
+      const crew = (ship.crew ??= []);
+      const target = id ? byId(crew, id) : null;
+      if (id && !target) return;
+      if (member.actorUuid && crew.some(entry => entry.id !== id && entry.actorUuid === member.actorUuid)) {
         ui.notifications.info(`${member.name} is already assigned to this ship.`);
         return;
       }
-      claimRole(current.crew, member.role, id);
+      claimRole(crew, member.role, id);
       // Keep the stored portrait for custom records; linked actors supply their own.
-      Object.assign(target, member, { img: member.img || (member.actorUuid ? "" : target.img ?? "") });
+      if (target) Object.assign(target, member, { img: member.img || (member.actorUuid ? "" : target.img ?? "") });
+      else crew.push({ id: foundry.utils.randomID(), ...member });
     });
   }
 
@@ -399,63 +414,51 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   async _toggleCrewMode(id) {
     if (!id) return;
     await this._updateShip(ship => {
-      const member = (ship.crew ?? []).find(entry => entry.id === id);
+      const member = byId(ship.crew, id);
       if (member) member.mode = member.mode === "energy" ? "somatic" : "energy";
     });
   }
 
   async _resetEnergy() {
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
+    const ship = this._ship();
     const { max } = await getShipEnergy(ship);
     await this.actor.update({ [`flags.${MODULE_ID}.ship.energy`]: { value: max } });
   }
 
-  async _addAction(group) {
-    const typeResult = await promptForm({
-      title: "Choose Action Type",
-      label: "Configure",
-      content: `<div class="form-group"><label>Action Type</label><select name="actionType">${
-        Object.entries(ACTION_TYPE_LABELS).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")
-      }</select></div>`
-    }).then(form => form?.actionType);
+  /** Adds an action to `group`, or edits the one with `id`. */
+  async _editAction(group, id = null) {
+    const existing = id ? byId(this._ship()[group], id) : null;
+    if (id && !existing) return;
 
-    if (!typeResult || !(typeResult in ACTION_TYPE_LABELS)) return;
-    const result = await this._configureTypedAction(typeResult);
+    let actionType;
+    if (existing) actionType = normalizeActionType(existing);
+    else {
+      const form = await promptForm({
+        title: "Choose Action Type",
+        label: "Configure",
+        content: selectField("Action Type", "actionType", Object.entries(ACTION_TYPE_LABELS))
+      });
+      actionType = form?.actionType;
+      if (!(actionType in ACTION_TYPE_LABELS)) return;
+    }
+
+    const result = await this._configureTypedAction(actionType, existing);
     if (!result?.name) return;
 
     await this._updateShip(ship => {
-      ship[group] ??= [];
-      ship[group].push({
-        id: foundry.utils.randomID(),
-        actionType: typeResult,
-        ...result
-      });
+      const list = (ship[group] ??= []);
+      const index = id ? list.findIndex(entry => entry.id === id) : -1;
+      if (id && index < 0) return;
+      const action = { id: id ?? foundry.utils.randomID(), actionType, ...result };
+      if (index >= 0) list[index] = action;
+      else list.push(action);
     });
   }
 
   async _configureTypedAction(actionType, existing = null) {
-    const esc = value => foundry.utils.escapeHTML(String(value ?? ""));
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const moduleOptions = [
-      `<option value="">No Module</option>`,
-      ...(ship.modules ?? []).map(module => `<option value="${esc(module.id)}" ${existing?.moduleId === module.id ? "selected" : ""}>${esc(module.name)}</option>`),
-      `<option value="__create__">Create Custom Module...</option>`
-    ].join("");
-
-    // [field name, label, input type, default for new actions, placeholder]
-    const typeFields = {
-      attack: [["attackBonus", "Attack Bonus", "number", 0], ["formula", "Damage Formula", "text", "1d10"], ["effectType", "Damage Type", "text", "Force"], ["range", "Range", "text", "", "120 ft"]],
-      heal: [["formula", "Healing Formula", "text", "1d8"]],
-      movement: [["formula", "Distance / Movement", "text", "30 ft"], ["effectType", "Movement Type", "text", "Normal"]],
-      repair: [["formula", "Repair Formula", "text", "1d6"]],
-      defense: [["formula", "Defense Bonus", "text", "+2 AC"], ["effectType", "Duration", "text", "Until next turn"]],
-      check: [["formula", "Check Formula", "text", "1d20"], ["effectType", "Ability / Skill", "text", ""]],
-      buff: [["formula", "Effect Formula", "text", ""], ["effectType", "Duration", "text", "Until next turn"]],
-      debuff: [["formula", "Effect Formula", "text", ""], ["effectType", "Duration", "text", "Until next turn"]],
-      resource: [["formula", "Resource Formula", "text", "1"], ["effectType", "Resource / Target", "text", ""]],
-      utility: [["formula", "Effect / Roll Formula", "text", ""], ["effectType", "Effect Type", "text", ""]]
-    };
-    const targetDefaults = { heal: "One ship system or ally", repair: "Ship hull or system" };
+    const ship = this._ship();
+    const type = ACTION_TYPES[actionType] ?? ACTION_TYPES.utility;
+    const moduleOptions = [["", "No Module"], ...(ship.modules ?? []).map(module => [module.id, module.name]), ["__create__", "Create Custom Module..."]];
 
     // Editing keeps stored values (including legacy `damage` / `damageType`); new actions get defaults.
     const initial = (name, fallback) => {
@@ -464,20 +467,24 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (name === "effectType") return existing.effectType || existing.damageType || "";
       return existing[name] ?? "";
     };
-    const extraFields = (typeFields[actionType] ?? []).map(([name, label, type, fallback, placeholder]) =>
-      `<div class="form-group"><label>${label}</label><input name="${name}" type="${type}" value="${esc(initial(name, fallback))}"${placeholder ? ` placeholder="${placeholder}"` : ""}></div>`
-    ).join("");
+    const typeFields = [
+      type.attack && inputField("Attack Bonus", "attackBonus", initial("attackBonus", 0), { type: "number" }),
+      type.formula && inputField(type.formula[0], "formula", initial("formula", type.formula[1])),
+      type.effect && inputField(type.effect[0], "effectType", initial("effectType", type.effect[1])),
+      type.attack && inputField("Range", "range", initial("range", ""), { attrs: 'placeholder="120 ft"' })
+    ];
 
     const form = await promptForm({
-      title: `Configure ${ACTION_TYPE_LABELS[actionType] ?? "Action"} Action`,
+      title: `Configure ${type.label} Action`,
       label: existing ? "Save Action" : "Add Action",
-      content: `
-        <div class="form-group"><label>Name</label><input name="name" type="text" value="${esc(existing?.name)}"></div>
-        <div class="form-group"><label>Energy Cost</label><input name="cost" type="number" min="0" value="${esc(existing?.cost ?? 1)}"></div>
-        ${extraFields}
-        <div class="form-group"><label>Target</label><input name="target" type="text" value="${esc(existing ? existing.target : (targetDefaults[actionType] ?? ""))}"></div>
-        <div class="form-group"><label>Description (optional)</label><textarea name="description" rows="3" placeholder="A short blurb shown on the action card">${esc(existing?.description)}</textarea></div>
-        <div class="form-group"><label>Required Module</label><select name="moduleId">${moduleOptions}</select></div>`
+      content: [
+        inputField("Name", "name", existing?.name),
+        inputField("Energy Cost", "cost", existing?.cost ?? 1, { type: "number", attrs: 'min="0"' }),
+        ...typeFields,
+        inputField("Target", "target", existing ? existing.target : (type.target ?? "")),
+        textareaField("Description (optional)", "description", existing?.description, 'rows="3" placeholder="A short blurb shown on the action card"'),
+        selectField("Required Module", "moduleId", moduleOptions, existing?.moduleId ?? "")
+      ].filter(Boolean).join("")
     });
     if (!form) return null;
 
@@ -524,12 +531,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _executeAction(group, id) {
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const action = (ship[group] ?? []).find(entry => entry.id === id);
+    const ship = this._ship();
+    const action = byId(ship[group], id);
     if (!action) return ui.notifications.warn("This action could not be found.");
 
     const crew = ship.crew ?? [];
-    const linkedModule = action.moduleId ? (ship.modules ?? []).find(module => module.id === action.moduleId) : null;
+    const linkedModule = action.moduleId ? byId(ship.modules, action.moduleId) : null;
     if (linkedModule && isModuleDestroyed(linkedModule)) {
       return ui.notifications.warn(`${action.name} is disabled because ${linkedModule.name} is destroyed.`);
     }
@@ -594,8 +601,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _openCrew(id) {
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const member = (ship.crew ?? []).find(entry => entry.id === id);
+    const member = byId(this._ship().crew, id);
     if (!member?.actorUuid) return;
 
     const actor = await fromUuid(member.actorUuid);
@@ -603,35 +609,21 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     actor.sheet.render(true);
   }
 
-  async _editAction(group, id) {
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const action = (ship[group] ?? []).find(entry => entry.id === id);
-    if (!action) return;
-
-    const actionType = normalizeActionType(action);
-    const result = await this._configureTypedAction(actionType, action);
-    if (!result?.name) return;
-
-    await this._updateShip(currentShip => {
-      const index = (currentShip[group] ?? []).findIndex(entry => entry.id === id);
-      if (index >= 0) currentShip[group][index] = { id, actionType, ...result };
-    });
-  }
-
   /** Prompts for module settings; returns null when cancelled or unnamed. */
   async _promptModule(existing = null) {
-    const esc = foundry.utils.escapeHTML;
     const destructible = existing?.destructible !== false;
+    const yesNo = [["true", "Yes"], ["false", "No"]];
     const form = await promptForm({
       title: existing ? "Edit Module" : "Create Module",
       label: existing ? "Save Module" : "Create Module",
-      content: `
-        <div class="form-group"><label>Module Name</label><input name="name" type="text" value="${esc(existing?.name || "")}" placeholder="Engines"></div>
-        <div class="form-group"><label>Destructible Module</label><select name="destructible"><option value="true" ${destructible ? "selected" : ""}>Yes</option><option value="false" ${destructible ? "" : "selected"}>No</option></select></div>
-        <div class="form-group"><label>Maximum Health</label><input name="maxHp" type="number" min="0" value="${esc(existing?.maxHp ?? 10)}"></div>
-        <div class="form-group"><label>Power Draw</label><input name="powerDraw" type="number" min="0" step="1" value="${esc(getModuleDraw(existing ?? {}))}"><p class="hint">Energy consumed each turn while the module is switched on and intact.</p></div>
-        <div class="form-group"><label>Power Output</label><input name="powerOutput" type="number" min="0" step="1" value="${esc(getModuleOutput(existing ?? {}))}"><p class="hint">Energy generated each turn (generators, reactors) while switched on and intact.</p></div>
-        <div class="form-group"><label>Automated</label><select name="automated"><option value="false" ${existing?.automated === true ? "" : "selected"}>No</option><option value="true" ${existing?.automated === true ? "selected" : ""}>Yes</option></select></div>`
+      content: [
+        inputField("Module Name", "name", existing?.name, { attrs: 'placeholder="Engines"' }),
+        selectField("Destructible Module", "destructible", yesNo, String(destructible)),
+        inputField("Maximum Health", "maxHp", existing?.maxHp ?? 10, { type: "number", attrs: 'min="0"' }),
+        inputField("Power Draw", "powerDraw", getModuleDraw(existing ?? {}), { type: "number", attrs: 'min="0" step="1"', hint: "Energy consumed each turn while the module is switched on and intact." }),
+        inputField("Power Output", "powerOutput", getModuleOutput(existing ?? {}), { type: "number", attrs: 'min="0" step="1"', hint: "Energy generated each turn (generators, reactors) while switched on and intact." }),
+        selectField("Automated", "automated", yesNo.toReversed(), String(existing?.automated === true))
+      ].join("")
     });
 
     const name = (form?.name ?? "").trim();
@@ -657,7 +649,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         ship.modules.push({ id: foundry.utils.randomID(), ...data, hp: data.maxHp });
         return;
       }
-      const module = ship.modules.find(entry => entry.id === existing.id);
+      const module = byId(ship.modules, existing.id);
       if (!module) return;
       // A module that was previously indestructible starts at full health when made destructible.
       const wasDestructible = (Number(module.maxHp) || 0) > 0;
@@ -667,28 +659,20 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _editModule(id) {
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const module = (ship.modules ?? []).find(entry => entry.id === id);
+    const module = byId(this._ship().modules, id);
     if (module) await this._addModule(module);
   }
 
-  async _damageModule(id) {
-    const amount = await promptAmount("Damage Module", "Damage Amount", "Apply Damage");
+  /** Damage or repair (`repair`) a module's health. */
+  async _adjustModule(id, repair) {
+    const amount = await promptAmount("Module", repair);
     if (!amount) return;
 
     await this._updateShip(ship => {
-      const module = (ship.modules ?? []).find(entry => entry.id === id);
-      if (module?.destructible) module.hp = Math.max(0, (Number(module.hp) || 0) - amount);
-    });
-  }
-
-  async _repairModule(id) {
-    const amount = await promptAmount("Repair Module", "Repair Amount", "Apply Repair");
-    if (!amount) return;
-
-    await this._updateShip(ship => {
-      const module = (ship.modules ?? []).find(entry => entry.id === id);
-      if (module?.destructible) module.hp = Math.min(Number(module.maxHp) || 0, (Number(module.hp) || 0) + amount);
+      const module = byId(ship.modules, id);
+      if (!module?.destructible) return;
+      const hp = Number(module.hp) || 0;
+      module.hp = repair ? Math.min(Number(module.maxHp) || 0, hp + amount) : Math.max(0, hp - amount);
     });
   }
 
@@ -708,39 +692,30 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (body) body.scrollTop = 0;
   }
 
-  /** Hull damage is absorbed by temporary HP first; shield damage only reduces the shield pool. */
-  async _damagePool(pool) {
-    if (!POOLS[pool]) return;
-    const amount = await promptAmount(`Damage ${POOLS[pool].label}`, "Damage Amount", "Apply Damage");
+  /** Repairs a pool; damage to hull is absorbed by temporary HP first, shield damage only reduces the pool. */
+  async _adjustPool(pool, repair) {
+    const config = POOLS[pool];
+    if (!config) return;
+    const amount = await promptAmount(config.label, repair);
     if (!amount) return;
-    const path = `flags.${MODULE_ID}.ship`;
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
 
-    if (pool === "shields") {
-      const value = Math.max(0, (Number(ship.shields?.value) || 0) - amount);
-      return this.actor.update({ [`${path}.shields.value`]: value });
+    const path = `flags.${MODULE_ID}.ship.${config.source}`;
+    const data = this._ship()[config.source] ?? {};
+    const value = Number(data.value) || 0;
+    if (repair) {
+      return this.actor.update({ [`${path}.value`]: Math.min(Math.max(0, Number(data.max) || 0), value + amount) });
     }
-    const temp = Math.max(0, Number(ship.hp?.temp) || 0);
+    const temp = Math.max(0, Number(data.temp) || 0);
     const absorbed = Math.min(temp, amount);
-    const value = Math.max(0, (Number(ship.hp?.value) || 0) - (amount - absorbed));
-    return this.actor.update({ [`${path}.hp.temp`]: temp - absorbed, [`${path}.hp.value`]: value });
-  }
-
-  async _repairPool(pool) {
-    if (!POOLS[pool]) return;
-    const amount = await promptAmount(`Repair ${POOLS[pool].label}`, "Repair Amount", "Apply Repair");
-    if (!amount) return;
-    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const field = pool === "shields" ? "shields" : "hp";
-    const max = Math.max(0, Number(ship[field]?.max) || 0);
-    const value = Math.min(max, (Number(ship[field]?.value) || 0) + amount);
-    return this.actor.update({ [`flags.${MODULE_ID}.ship.${field}.value`]: value });
+    const update = { [`${path}.value`]: Math.max(0, value - (amount - absorbed)) };
+    if (absorbed) update[`${path}.temp`] = temp - absorbed;
+    return this.actor.update(update);
   }
 
   /** Switches a module on or off; the stored Energy is capped to the new net maximum. */
   async _toggleModulePower(id) {
     await this._updateShip(async ship => {
-      const module = (ship.modules ?? []).find(entry => entry.id === id);
+      const module = byId(ship.modules, id);
       if (!module) return;
       module.enabled = module.enabled === false;
       if (ship.energy?.value == null) return;
@@ -888,39 +863,25 @@ function normalizeActionType(action) {
   return action.actionType || (action.damage ? "attack" : "utility");
 }
 
-/** Icons for each type's formula and effect fields, plus the label shown for the effect field. */
-const ACTION_FACT_ICONS = {
-  attack: { formula: ["fa-burst", "Damage"], effect: null },
-  heal: { formula: ["fa-heart-pulse", "Healing"], effect: null },
-  repair: { formula: ["fa-screwdriver-wrench", "Repair"], effect: null },
-  movement: { formula: ["fa-route", "Distance"], effect: ["fa-compass", "Movement type"] },
-  defense: { formula: ["fa-shield-halved", "Defense bonus"], effect: ["fa-hourglass-half", "Duration"] },
-  check: { formula: ["fa-dice-d20", "Check"], effect: ["fa-list-check", "Ability / Skill"] },
-  buff: { formula: ["fa-wand-sparkles", "Effect"], effect: ["fa-hourglass-half", "Duration"] },
-  debuff: { formula: ["fa-wand-sparkles", "Effect"], effect: ["fa-hourglass-half", "Duration"] },
-  resource: { formula: ["fa-coins", "Resource"], effect: ["fa-box", "Resource / Target"] },
-  utility: { formula: ["fa-calculator", "Effect / Roll"], effect: ["fa-tag", "Effect type"] }
-};
-
 /**
  * Only the values that are set and relevant to the action's type, each shown once.
  * Attacks combine formula and damage type into one entry; other types show them separately.
  */
 function getActionFacts(action, actionType) {
+  const type = ACTION_TYPES[actionType] ?? ACTION_TYPES.utility;
   const formula = String(action.formula || action.damage || "").trim();
   const effect = String(action.effectType || action.damageType || "").trim();
-  const icons = ACTION_FACT_ICONS[actionType] ?? ACTION_FACT_ICONS.utility;
   const facts = [];
   const add = (icon, text, title) => { if (text) facts.push({ icon, text, title }); };
 
   add("fa-bolt", `${Math.max(0, Number(action.cost) || 0)} Energy`, "Energy cost");
-  if (actionType === "attack") {
+  if (type.attack) {
     add("fa-dice-d20", `${formatSignedBonus(action.attackBonus)} to hit`, "Attack bonus");
-    add(icons.formula[0], [formula, effect].filter(Boolean).join(" "), "Damage");
+    add(type.formula[2], [formula, effect].filter(Boolean).join(" "), "Damage");
     add("fa-ruler", String(action.range ?? "").trim(), "Range");
   } else {
-    add(icons.formula[0], formula, icons.formula[1]);
-    if (icons.effect) add(icons.effect[0], effect, icons.effect[1]);
+    add(type.formula[2], formula, type.formula[0]);
+    if (type.effect) add(type.effect[2], effect, type.effect[0]);
   }
   add("fa-bullseye", String(action.target ?? "").trim(), "Target");
   return facts;
@@ -934,26 +895,29 @@ const MODULE_HEALTH_STATES = {
   indestructible: { healthLabel: "Indestructible", healthIcon: "fa-shield-halved" }
 };
 
-/** Hull / shield pool display data, using the same state vocabulary as modules. */
-function preparePool(kind, value, max, temp = 0) {
-  const maximum = Math.max(0, Number(max) || 0);
-  const current = Math.max(0, Number(value) || 0);
-  const percent = maximum > 0 ? Math.min(100, (current / maximum) * 100) : 0;
+/** Shared by pools and modules: no health left is destroyed, 25% or less critical, below max damaged. */
+function healthState(current, max, noneState) {
+  if (max <= 0) return noneState;
+  if (current <= 0) return "destroyed";
+  if ((current / max) * 100 <= 25) return "critical";
+  return current < max ? "damaged" : "healthy";
+}
 
-  let state = "healthy";
-  if (maximum <= 0) state = "none";
-  else if (current <= 0) state = "destroyed";
-  else if (percent <= 25) state = "critical";
-  else if (current < maximum) state = "damaged";
+/** Hull / shield card data, using the same state vocabulary as modules. */
+function preparePool(kind, ship) {
+  const { label, icon, ariaLabel, damageTitle, repairTitle, source, fields, states } = POOLS[kind];
+  const data = ship[source] ?? {};
+  const max = Math.max(0, Number(data.max) || 0);
+  const value = Math.max(0, Number(data.value) || 0);
+  const state = healthState(value, max, "none");
 
   return {
-    value: current,
-    max: maximum,
-    temp: Math.max(0, Number(temp) || 0),
-    percent,
-    state,
-    label: POOLS[kind].states[state],
-    icon: state === "none" ? "fa-minus" : MODULE_HEALTH_STATES[state].healthIcon
+    key: kind, label, icon, ariaLabel, damageTitle, repairTitle,
+    value, max, state,
+    percent: max > 0 ? Math.min(100, (value / max) * 100) : 0,
+    stateLabel: states[state],
+    stateIcon: state === "none" ? "fa-minus" : MODULE_HEALTH_STATES[state].healthIcon,
+    fields: fields.map(([fieldLabel, key]) => ({ label: fieldLabel, field: `${source}.${key}`, value: data[key] }))
   };
 }
 
@@ -965,30 +929,54 @@ function isModuleDestroyed(module) {
 function prepareModule(module) {
   const max = Math.max(0, Number(module.maxHp) || 0);
   const hp = Math.max(0, Math.min(max, Number(module.hp) || 0));
-  const percent = max > 0 ? (hp / max) * 100 : 100;
+  const state = healthState(hp, max, "indestructible");
+  const offline = module.enabled === false;
+  const destroyed = state === "destroyed";
+  const draw = getModuleDraw(module);
+  const output = getModuleOutput(module);
 
-  let state = "healthy";
-  if (max <= 0) state = "indestructible";
-  else if (hp <= 0) state = "destroyed";
-  else if (percent <= 25) state = "critical";
-  else if (hp < max) state = "damaged";
+  // Draw and output share one on/off switch widget.
+  const powerChip = (kind, amount, icon, text, activeTitle, destroyedTitle) => amount && {
+    kind,
+    state: offline ? "power-off" : destroyed ? "power-inactive" : "power-on",
+    pressed: !offline,
+    icon: offline ? "fa-power-off" : icon,
+    text: `${text} \u00b7 ${offline ? "Off" : "On"}`,
+    title: offline ? "Switched off: click to switch on" : `${destroyed ? destroyedTitle : activeTitle}. Click to switch off`
+  };
 
   return {
     ...module,
     automated: module.automated === true,
-    powerDraw: getModuleDraw(module),
-    powerOutput: getModuleOutput(module),
-    enabled: module.enabled !== false,
-    offline: module.enabled === false,
-    draining: module.enabled !== false && state !== "destroyed" && getModuleDraw(module) > 0,
+    powerDraw: draw,
+    powerOutput: output,
+    powerChips: [
+      powerChip("power-draw", draw, "fa-bolt", `${draw} Power`, `Drawing ${draw} Energy per turn`, "Destroyed: draws no power"),
+      powerChip("power-output", output, "fa-plug-circle-bolt", `+${output} Output`, `Generating ${output} Energy per turn`, "Destroyed: generates no power")
+    ].filter(Boolean),
+    enabled: !offline,
+    offline,
+    draining: !offline && !destroyed && draw > 0,
     hp,
     maxHp: max,
-    destroyed: state === "destroyed",
-    healthPercent: percent,
+    destroyed,
+    healthPercent: max > 0 ? (hp / max) * 100 : 100,
     healthState: state,
     ...MODULE_HEALTH_STATES[state]
   };
 }
+
+const esc = value => foundry.utils.escapeHTML(String(value ?? ""));
+const byId = (list, id) => (list ?? []).find(entry => entry.id === id);
+
+// Dialog form fields: a labelled input, textarea or select, with an optional hint.
+const formGroup = (label, control, hint = "") => `<div class="form-group"><label>${label}</label>${control}${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
+const inputField = (label, name, value, { type = "text", attrs = "", hint = "" } = {}) =>
+  formGroup(label, `<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>`, hint);
+const textareaField = (label, name, value, attrs = "") => formGroup(label, `<textarea name="${name}" ${attrs}>${esc(value)}</textarea>`);
+const selectField = (label, name, options, current) => formGroup(label, `<select name="${name}">${
+  options.map(([value, text]) => `<option value="${esc(value)}" ${value === current ? "selected" : ""}>${esc(text)}</option>`).join("")
+}</select>`);
 
 /** DialogV2 form prompt: resolves with the submitted fields, or null if dismissed. */
 function promptForm({ title, content, label, icon = "fas fa-check" }) {
@@ -1000,11 +988,13 @@ function promptForm({ title, content, label, icon = "fas fa-check" }) {
   });
 }
 
-async function promptAmount(title, fieldLabel, buttonLabel) {
+/** Asks for a damage or repair amount to apply to `subject` ("Hull", "Module", ...). */
+async function promptAmount(subject, repair) {
+  const verb = repair ? "Repair" : "Damage";
   const form = await promptForm({
-    title,
-    label: buttonLabel,
-    content: `<div class="form-group"><label>${fieldLabel}</label><input name="amount" type="number" min="1" value="1" autofocus></div>`
+    title: `${verb} ${subject}`,
+    label: `Apply ${verb}`,
+    content: formGroup(`${verb} Amount`, '<input name="amount" type="number" min="1" value="1" autofocus>')
   });
   return form ? Math.max(1, Math.floor(Number(form.amount)) || 1) : null;
 }
@@ -1077,7 +1067,6 @@ function getNaturalD20(roll) {
 /** Every term of a roll with its raw dice faces visible, e.g. `[14] + 2 Attack Bonus + 3 WIS`. */
 function renderTerms(roll) {
   const { DiceTerm, OperatorTerm, NumericTerm } = foundry.dice.terms;
-  const esc = foundry.utils.escapeHTML;
 
   return roll.terms.map(term => {
     if (term instanceof DiceTerm) {
@@ -1100,7 +1089,6 @@ function renderTerms(roll) {
 
 /** One roll in the style of a core dice roll: formula, raw dice breakdown, then the total. */
 function renderRollBlock({ roll, label, kind }) {
-  const esc = foundry.utils.escapeHTML;
   const natural = kind === "damage" || kind === "result" ? null : getNaturalD20(roll);
   const state = natural === 20 ? "critical" : natural === 1 ? "fumble" : "";
   const badge = state
@@ -1118,7 +1106,6 @@ function renderRollBlock({ roll, label, kind }) {
 }
 
 function renderActionCard({ action, actionType, cost, linkedModule, specialist, sections, effectText }) {
-  const esc = foundry.utils.escapeHTML;
   const tag = (icon, text) => `<span class="carnius-tag"><i class="fas ${icon}" aria-hidden="true"></i> ${esc(text)}</span>`;
 
   const tags = [

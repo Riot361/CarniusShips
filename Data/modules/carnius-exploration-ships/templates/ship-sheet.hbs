@@ -26,15 +26,12 @@
   </header>
 
   <nav class="sheet-tabs" role="tablist" aria-label="Sheet pages">
-    <button type="button" role="tab" class="sheet-tab {{#if (eq activePage "overview")}}active{{/if}}" data-action="showPage" data-page="overview" aria-selected="{{#if (eq activePage "overview")}}true{{else}}false{{/if}}"><i class="fas fa-heart-pulse" aria-hidden="true"></i><span>Overview</span></button>
-    <button type="button" role="tab" class="sheet-tab {{#if (eq activePage "crew")}}active{{/if}}" data-action="showPage" data-page="crew" aria-selected="{{#if (eq activePage "crew")}}true{{else}}false{{/if}}"><i class="fas fa-users" aria-hidden="true"></i><span>Crew</span></button>
-    {{#each actionGroups as |group|}}
-      <button type="button" role="tab" class="sheet-tab {{#if (eq ../activePage group.key)}}active{{/if}}" data-action="showPage" data-page="{{group.key}}" aria-selected="{{#if (eq ../activePage group.key)}}true{{else}}false{{/if}}">
-        <i class="fas {{group.icon}}" aria-hidden="true"></i><span>{{group.title}}</span>
-        {{#unless group.roleAssigned}}<i class="fas fa-triangle-exclamation tab-warning" title="Uncrewed: requires {{group.roleLabel}}" aria-label="Uncrewed"></i>{{/unless}}
+    {{#each tabs}}
+      <button type="button" role="tab" class="sheet-tab {{#if active}}active{{/if}}" data-action="showPage" data-page="{{key}}" aria-selected="{{#if active}}true{{else}}false{{/if}}">
+        <i class="fas {{icon}}" aria-hidden="true"></i><span>{{title}}</span>
+        {{#if warning}}<i class="fas fa-triangle-exclamation tab-warning" title="{{warning}}" aria-label="Uncrewed"></i>{{/if}}
       </button>
     {{/each}}
-    <button type="button" role="tab" class="sheet-tab {{#if (eq activePage "modules")}}active{{/if}}" data-action="showPage" data-page="modules" aria-selected="{{#if (eq activePage "modules")}}true{{else}}false{{/if}}"><i class="fas fa-microchip" aria-hidden="true"></i><span>Modules</span></button>
   </nav>
 
   <div class="sheet-body">
@@ -44,45 +41,28 @@
         <label class="stat-box"><span>Armor Class</span><input type="number" data-field="armorClass" value="{{ship.armorClass}}"></label>
         <label class="stat-box"><span>Speed</span><input type="number" data-field="speed" value="{{ship.speed}}"></label>
 
-        <div class="pool-card state-{{hull.state}}">
-          <div class="pool-head">
-            <strong><i class="fas fa-ship" aria-hidden="true"></i> Hull</strong>
-            <span class="status-chip state-{{hull.state}}"><i class="fas {{hull.icon}}" aria-hidden="true"></i> {{hull.label}}</span>
+        {{#each pools}}
+          <div class="pool-card state-{{state}}">
+            <div class="pool-head">
+              <strong><i class="fas {{icon}}" aria-hidden="true"></i> {{label}}</strong>
+              <span class="status-chip state-{{state}}"><i class="fas {{stateIcon}}" aria-hidden="true"></i> {{stateLabel}}</span>
+            </div>
+            <div class="pool-bar" role="progressbar" aria-label="{{ariaLabel}}" aria-valuemin="0" aria-valuemax="{{max}}" aria-valuenow="{{value}}"><div class="pool-bar-fill" style="width: {{percent}}%"></div></div>
+            <div class="pool-fields">
+              {{#each fields}}<label><span>{{label}}</span><input type="number" data-field="{{field}}" value="{{value}}"></label>{{/each}}
+            </div>
+            <div class="pool-controls">
+              <button type="button" class="icon-button" data-action="damagePool" data-pool="{{key}}" title="{{damageTitle}}"><i class="fas fa-heart-crack"></i></button>
+              <button type="button" class="icon-button" data-action="repairPool" data-pool="{{key}}" title="{{repairTitle}}"><i class="fas fa-screwdriver-wrench"></i></button>
+            </div>
           </div>
-          <div class="pool-bar" role="progressbar" aria-label="Hull HP" aria-valuemin="0" aria-valuemax="{{hull.max}}" aria-valuenow="{{hull.value}}"><div class="pool-bar-fill" style="width: {{hull.percent}}%"></div></div>
-          <div class="pool-fields">
-            <label><span>HP</span><input type="number" data-field="hp.value" value="{{ship.hp.value}}"></label>
-            <label><span>Max</span><input type="number" data-field="hp.max" value="{{ship.hp.max}}"></label>
-            <label><span>Temp</span><input type="number" data-field="hp.temp" value="{{ship.hp.temp}}"></label>
-          </div>
-          <div class="pool-controls">
-            <button type="button" class="icon-button" data-action="damagePool" data-pool="hull" title="Damage Hull (temporary HP is lost first)"><i class="fas fa-heart-crack"></i></button>
-            <button type="button" class="icon-button" data-action="repairPool" data-pool="hull" title="Repair Hull"><i class="fas fa-screwdriver-wrench"></i></button>
-          </div>
-        </div>
-
-        <div class="pool-card state-{{shields.state}}">
-          <div class="pool-head">
-            <strong><i class="fas fa-shield-halved" aria-hidden="true"></i> Shields</strong>
-            <span class="status-chip state-{{shields.state}}"><i class="fas {{shields.icon}}" aria-hidden="true"></i> {{shields.label}}</span>
-          </div>
-          <div class="pool-bar" role="progressbar" aria-label="Shields" aria-valuemin="0" aria-valuemax="{{shields.max}}" aria-valuenow="{{shields.value}}"><div class="pool-bar-fill" style="width: {{shields.percent}}%"></div></div>
-          <div class="pool-fields">
-            <label><span>Shields</span><input type="number" data-field="shields.value" value="{{ship.shields.value}}"></label>
-            <label><span>Max</span><input type="number" data-field="shields.max" value="{{ship.shields.max}}"></label>
-          </div>
-          <div class="pool-controls">
-            <button type="button" class="icon-button" data-action="damagePool" data-pool="shields" title="Damage Shields"><i class="fas fa-heart-crack"></i></button>
-            <button type="button" class="icon-button" data-action="repairPool" data-pool="shields" title="Restore Shields"><i class="fas fa-screwdriver-wrench"></i></button>
-          </div>
-        </div>
+        {{/each}}
 
         <fieldset class="defences">
           <legend>Defences</legend>
-          <label class="resistances-box"><span>Resistances</span><input type="text" data-field="resistances" value="{{ship.resistances}}" placeholder="e.g. fire, necrotic"></label>
-          <label class="resistances-box"><span>Immunities</span><input type="text" data-field="immunities" value="{{ship.immunities}}" placeholder="e.g. poison, psychic"></label>
-          <label class="resistances-box"><span>Vulnerabilities</span><input type="text" data-field="vulnerabilities" value="{{ship.vulnerabilities}}" placeholder="e.g. lightning"></label>
-          <label class="resistances-box"><span>Condition Immunities</span><input type="text" data-field="conditionImmunities" value="{{ship.conditionImmunities}}" placeholder="e.g. charmed, frightened"></label>
+          {{#each defences}}
+            <label class="resistances-box"><span>{{label}}</span><input type="text" data-field="{{field}}" value="{{value}}" placeholder="{{placeholder}}"></label>
+          {{/each}}
         </fieldset>
       </div>
     </section>
@@ -95,7 +75,7 @@
       </div>
       <div class="crew-summary">
         <span>{{ship.crew.length}} assigned</span>
-        <span>{{energyCrewCount}} Energy</span>
+        <span>{{energyGross}} Energy</span>
         <span>{{somaticCrewCount}} Somatic</span>
       </div>
       <div class="crew-summary role-summary">
@@ -122,7 +102,7 @@
               {{#if member.missing}}<small class="status-chip state-uncrewed missing-link"><i class="fas fa-link-slash" aria-hidden="true"></i> Linked Actor missing</small>{{/if}}
             </div>
             <div class="crew-meta">
-              <span class="status-chip crew-role-chip role-{{member.role}}"><i class="fas {{#if (eq member.role "captain")}}fa-anchor{{else if (eq member.role "shipwright")}}fa-gears{{else if (eq member.role "artillerist")}}fa-crosshairs{{else}}fa-user{{/if}}" aria-hidden="true"></i> {{member.role}}</span>
+              <span class="status-chip crew-role-chip role-{{member.role}}"><i class="fas {{member.roleIcon}}" aria-hidden="true"></i> {{member.role}}</span>
               {{#unless (eq member.role "crew")}}<span class="status-chip crew-ability-chip" title="Specialist stat">{{member.ability}}</span>{{/unless}}
               <span class="crew-rating-value">CR / Level {{member.rating}} · {{member.energyContribution}} Energy</span>
             </div>
@@ -170,9 +150,7 @@
               <div class="action-details">
                 <div class="action-title">
                   <strong>{{action.name}}</strong>
-                  {{#if (eq action.status "automated")}}<span class="status-chip state-automated"><i class="fas fa-robot" aria-hidden="true"></i> Automated</span>{{/if}}
-                  {{#if (eq action.status "uncrewed")}}<span class="status-chip state-uncrewed"><i class="fas fa-user-slash" aria-hidden="true"></i> Needs {{group.roleLabel}}</span>{{/if}}
-                  {{#if (eq action.status "disabled")}}<span class="status-chip state-destroyed"><i class="fas fa-skull" aria-hidden="true"></i> Disabled</span>{{/if}}
+                  {{#if action.statusChip}}<span class="status-chip state-{{action.statusChip.state}}"><i class="fas {{action.statusChip.icon}}" aria-hidden="true"></i> {{action.statusChip.text}}</span>{{/if}}
                 </div>
                 <div class="action-facts">
                   <span class="status-chip action-type-chip" title="Action type"><i class="fas fa-tag" aria-hidden="true"></i> {{action.typeLabel}}</span>
@@ -225,16 +203,11 @@
                 {{else}}
                   <span class="status-chip module-automation manual state-manual" title="Actions linked to this module still need their crew role"><i class="fas fa-hand" aria-hidden="true"></i> Manual</span>
                 {{/if}}
-                {{#if module.powerDraw}}
-                  <button type="button" class="status-chip power-draw {{#if module.offline}}power-off{{else if module.destroyed}}power-inactive{{else}}power-on{{/if}}" data-action="togglePower" data-module-id="{{module.id}}" aria-pressed="{{#if module.offline}}false{{else}}true{{/if}}" title="{{#if module.offline}}Switched off: click to switch on{{else}}{{#if module.destroyed}}Destroyed: draws no power{{else}}Drawing {{module.powerDraw}} Energy per turn{{/if}}. Click to switch off{{/if}}">
-                    <i class="fas {{#if module.offline}}fa-power-off{{else}}fa-bolt{{/if}}" aria-hidden="true"></i> {{module.powerDraw}} Power &middot; {{#if module.offline}}Off{{else}}On{{/if}}
+                {{#each module.powerChips}}
+                  <button type="button" class="status-chip {{kind}} {{state}}" data-action="togglePower" data-module-id="{{module.id}}" aria-pressed="{{pressed}}" title="{{title}}">
+                    <i class="fas {{icon}}" aria-hidden="true"></i> {{text}}
                   </button>
-                {{/if}}
-                {{#if module.powerOutput}}
-                  <button type="button" class="status-chip power-output {{#if module.offline}}power-off{{else if module.destroyed}}power-inactive{{else}}power-on{{/if}}" data-action="togglePower" data-module-id="{{module.id}}" aria-pressed="{{#if module.offline}}false{{else}}true{{/if}}" title="{{#if module.offline}}Switched off: click to switch on{{else}}{{#if module.destroyed}}Destroyed: generates no power{{else}}Generating {{module.powerOutput}} Energy per turn{{/if}}. Click to switch off{{/if}}">
-                    <i class="fas {{#if module.offline}}fa-power-off{{else}}fa-plug-circle-bolt{{/if}}" aria-hidden="true"></i> +{{module.powerOutput}} Output &middot; {{#if module.offline}}Off{{else}}On{{/if}}
-                  </button>
-                {{/if}}
+                {{/each}}
               </span>
             </div>
             {{#if module.destructible}}

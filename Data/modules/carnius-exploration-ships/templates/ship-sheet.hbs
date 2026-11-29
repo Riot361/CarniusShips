@@ -1,11 +1,14 @@
 <div class="carnius-ship-sheet">
   <header class="sheet-header">
-    <img class="profile-img" src="{{actor.img}}" data-edit="img" title="{{actor.name}}">
+    <button type="button" class="portrait-button" data-action="changePortrait" title="Change portrait"><img class="profile-img" src="{{actor.img}}" alt="{{actor.name}}"></button>
     <div class="header-fields">
       <h1><input data-actor-name type="text" value="{{actor.name}}" placeholder="Ship Name"></h1>
       <div class="ship-subtitle">
         <span>Special Vehicle</span>
-        <span class="energy-pool"><i class="fas fa-bolt"></i> Energy <strong>{{ship.energy.value}}</strong> / {{energyMax}}</span>
+        <span class="energy-pool energy-{{energyState}}" role="status">
+          <i class="fas {{#if (eq energyState "empty")}}fa-battery-empty{{else}}fa-bolt{{/if}}" aria-hidden="true"></i>
+          Energy <strong>{{ship.energy.value}}</strong> / {{energyMax}}{{#if (eq energyState "empty")}} &mdash; Depleted{{/if}}
+        </span>
         <button type="button" class="reset-energy" data-action="resetEnergy" title="Reset energy for a new turn"><i class="fas fa-rotate"></i> Reset Turn</button>
       </div>
     </div>
@@ -42,15 +45,17 @@
         <span>{{somaticCrewCount}} Somatic</span>
       </div>
       <div class="crew-summary role-summary">
-        <span>{{crewCounts.captain}} Captain</span>
-        <span>{{crewCounts.shipwright}} Shipwright</span>
-        <span>{{crewCounts.artillerist}} Artillerist</span>
+        {{#each roleSummary}}
+          <span class="status-chip {{#if assigned}}state-crewed{{else}}state-uncrewed{{/if}}" title="{{#if assigned}}{{label}} assigned{{else}}No {{label}} assigned{{/if}}">
+            <i class="fas {{#if assigned}}fa-circle-check{{else}}fa-triangle-exclamation{{/if}}" aria-hidden="true"></i> {{count}} {{label}}
+          </span>
+        {{/each}}
         <span>{{crewCounts.crew}} Crew</span>
       </div>
       <div class="crew-list">
         {{#each ship.crew as |member|}}
-          <div class="crew-row {{#if member.missing}}missing{{/if}}">
-            {{#if member.img}}<img src="{{member.img}}">{{else}}<div class="crew-placeholder"><i class="fas fa-user"></i></div>{{/if}}
+          <div class="crew-row role-{{member.role}} {{#if member.missing}}missing{{/if}}">
+            {{#if member.img}}<img src="{{member.img}}" alt="">{{else}}<div class="crew-placeholder"><i class="fas fa-user"></i></div>{{/if}}
             <div class="crew-name">
               {{#if member.linked}}
                 <button type="button" class="linked-name" data-action="openCrew" data-crew-id="{{member.id}}" title="Open crew sheet">
@@ -60,7 +65,7 @@
               {{else}}
                 <strong>{{member.name}}</strong>
               {{/if}}
-              {{#if member.missing}}<small class="missing-link">Linked Actor missing</small>{{/if}}
+              {{#if member.missing}}<small class="status-chip state-uncrewed missing-link"><i class="fas fa-link-slash" aria-hidden="true"></i> Linked Actor missing</small>{{/if}}
             </div>
             {{#unless member.linked}}
               <label class="crew-rating"><span>CR / Level</span><input type="number" min="0" step="0.25" data-crew-rating="{{member.id}}" value="{{member.rating}}"></label>
@@ -73,8 +78,8 @@
               <option value="shipwright" {{#if (eq member.role "shipwright")}}selected{{/if}}>Shipwright</option>
               <option value="artillerist" {{#if (eq member.role "artillerist")}}selected{{/if}}>Artillerist</option>
             </select>
-            <button type="button" class="crew-mode {{member.mode}}" data-action="setCrewMode" data-crew-id="{{member.id}}">
-              {{#if (eq member.mode "energy")}}Energy{{else}}Somatic{{/if}}
+            <button type="button" class="crew-mode {{member.mode}}" data-action="setCrewMode" data-crew-id="{{member.id}}" title="Toggle between Energy and Somatic">
+              {{#if (eq member.mode "energy")}}<i class="fas fa-bolt" aria-hidden="true"></i> Energy{{else}}<i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic{{/if}}
             </button>
             <button type="button" class="icon-button remove" data-action="removeCrew" data-crew-id="{{member.id}}" title="Remove Crew">
               <i class="fas fa-trash"></i>
@@ -103,19 +108,28 @@
           <i class="fas fa-chevron-down collapse-icon"></i>
         </summary>
         <div class="section-heading action-heading">
-          <span class="required-role {{#if group.roleAssigned}}role-assigned{{else}}role-missing{{/if}}">
-            <i class="fas {{group.icon}}"></i> Requires {{group.roleLabel}}
+          <span class="status-chip required-role {{#if group.roleAssigned}}state-crewed role-assigned{{else}}state-uncrewed role-missing{{/if}}" role="status">
+            {{#if group.roleAssigned}}
+              <i class="fas fa-circle-check" aria-hidden="true"></i> Crewed &mdash; {{group.roleLabel}}: {{group.roleHolderName}}
+            {{else}}
+              <i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Uncrewed &mdash; requires {{group.roleLabel}}
+            {{/if}}
           </span>
           <button type="button" data-action="addAction" data-group="{{group.key}}"><i class="fas fa-plus"></i> Add</button>
         </div>
         <div class="action-list">
           {{#each (lookup ../ship group.key) as |action|}}
-            <article class="action-card {{#if action.moduleDestroyed}}module-disabled{{/if}}">
-              <button type="button" class="action-use" data-action="useAction" data-group="{{group.key}}" data-action-id="{{action.id}}">
+            <article class="action-card status-{{action.status}}">
+              <button type="button" class="action-use" data-action="useAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="{{#if (eq action.status "disabled")}}Disabled: required module destroyed{{else}}Use {{action.name}}{{/if}}" {{#if (eq action.status "disabled")}}aria-disabled="true"{{/if}}>
                 <i class="fas fa-dice-d20"></i>
               </button>
               <div class="action-details">
-                <strong>{{action.name}}</strong>
+                <div class="action-title">
+                  <strong>{{action.name}}</strong>
+                  {{#if (eq action.status "automated")}}<span class="status-chip state-automated"><i class="fas fa-robot" aria-hidden="true"></i> Automated</span>{{/if}}
+                  {{#if (eq action.status "uncrewed")}}<span class="status-chip state-uncrewed"><i class="fas fa-user-slash" aria-hidden="true"></i> Needs {{group.roleLabel}}</span>{{/if}}
+                  {{#if (eq action.status "disabled")}}<span class="status-chip state-destroyed"><i class="fas fa-skull" aria-hidden="true"></i> Disabled</span>{{/if}}
+                </div>
                 {{#if action.actionType}}
                   <small class="action-type-badge"><i class="fas fa-tag"></i> {{action.actionType}}</small>
                   {{#if action.formula}}<small class="action-formula"><i class="fas fa-calculator"></i> {{action.formula}}</small>{{/if}}
@@ -158,15 +172,32 @@
       </div>
       <div class="module-list">
         {{#each ship.modules as |module|}}
-          <article class="module-card {{#if module.destroyed}}destroyed{{/if}}">
-            <div class="module-name"><strong>{{module.name}}</strong>{{#if module.destructible}}<small>{{module.hp}} / {{module.maxHp}} HP</small>{{else}}<small>Indestructible</small>{{/if}}<small class="module-automation {{#if module.automated}}automated{{else}}manual{{/if}}">{{#if module.automated}}Automated{{else}}Manual{{/if}}</small></div>
+          <article class="module-card state-{{module.healthState}}">
+            <div class="module-name">
+              <strong>{{module.name}}</strong>
+              {{#if module.destructible}}<small>{{module.hp}} / {{module.maxHp}} HP</small>{{else}}<small>No health pool</small>{{/if}}
+              <span class="module-badges">
+                <span class="status-chip module-state state-{{module.healthState}}"><i class="fas {{module.healthIcon}}" aria-hidden="true"></i> {{module.healthLabel}}</span>
+                {{#if module.automated}}
+                  <span class="status-chip module-automation automated state-automated" title="Actions linked to this module do not need their crew role"><i class="fas fa-robot" aria-hidden="true"></i> Automated</span>
+                {{else}}
+                  <span class="status-chip module-automation manual state-manual" title="Actions linked to this module still need their crew role"><i class="fas fa-hand" aria-hidden="true"></i> Manual</span>
+                {{/if}}
+              </span>
+            </div>
             {{#if module.destructible}}
-              <div class="module-health"><div class="module-health-bar" style="width: {{module.healthPercent}}%"></div></div>
-              <button type="button" class="icon-button" data-action="damageModule" data-module-id="{{module.id}}" title="Damage Module"><i class="fas fa-heart-crack"></i></button>
-              <button type="button" class="icon-button" data-action="repairModule" data-module-id="{{module.id}}" title="Repair Module"><i class="fas fa-screwdriver-wrench"></i></button>
+              <div class="module-health" role="progressbar" aria-label="{{module.name}} health" aria-valuemin="0" aria-valuemax="{{module.maxHp}}" aria-valuenow="{{module.hp}}"><div class="module-health-bar" style="width: {{module.healthPercent}}%"></div></div>
+            {{else}}
+              <div class="module-health-none" aria-hidden="true">&mdash;</div>
             {{/if}}
-            <button type="button" class="icon-button" data-action="editModule" data-module-id="{{module.id}}" title="Edit Module"><i class="fas fa-edit"></i></button>
-            <button type="button" class="icon-button remove" data-action="removeModule" data-module-id="{{module.id}}" title="Remove Module"><i class="fas fa-trash"></i></button>
+            <div class="module-controls">
+              {{#if module.destructible}}
+                <button type="button" class="icon-button" data-action="damageModule" data-module-id="{{module.id}}" title="Damage Module"><i class="fas fa-heart-crack"></i></button>
+                <button type="button" class="icon-button" data-action="repairModule" data-module-id="{{module.id}}" title="Repair Module"><i class="fas fa-screwdriver-wrench"></i></button>
+              {{/if}}
+              <button type="button" class="icon-button" data-action="editModule" data-module-id="{{module.id}}" title="Edit Module"><i class="fas fa-edit"></i></button>
+              <button type="button" class="icon-button remove" data-action="removeModule" data-module-id="{{module.id}}" title="Remove Module"><i class="fas fa-trash"></i></button>
+            </div>
           </article>
         {{else}}
           <p class="empty-state">No modules configured.</p>

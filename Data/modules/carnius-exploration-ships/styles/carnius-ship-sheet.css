@@ -891,6 +891,103 @@
   border-color: rgba(216, 199, 154, 0.4);
 }
 
+/* Net drain and the Max calculation sit beside the energy pool in the header. */
+.carnius-ship-sheet .energy-drain,
+.carnius-ship-sheet .energy-generation,
+.carnius-ship-sheet .energy-calc {
+  min-height: var(--control-h);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.65rem;
+  border: 0.0625rem solid rgba(216, 199, 154, 0.4);
+  border-radius: 0.25rem;
+  background: rgba(0, 0, 0, 0.2);
+  color: #d8c79a;
+}
+
+.carnius-ship-sheet .energy-drain.has-drain {
+  color: #ffd9a8;
+  background: rgba(200, 110, 30, 0.4);
+  border-color: #e8a060;
+}
+
+.carnius-ship-sheet .energy-calc {
+  font-variant-numeric: tabular-nums;
+}
+
+.carnius-ship-sheet .energy-generation.has-generation {
+  color: #d2f0c2;
+  background: rgba(63, 122, 78, 0.45);
+  border-color: #7bc08c;
+}
+
+/* Generators: same widget as power draw, in green when running. */
+.carnius-ship-sheet .status-chip.power-output {
+  width: auto;
+  height: auto;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.carnius-ship-sheet .status-chip.power-output.power-on {
+  color: #1b4527;
+  background: #d2e6c3;
+  border-color: #3f7a4e;
+}
+
+.carnius-ship-sheet .status-chip.power-output.power-off {
+  color: #4a3a26;
+  background: #d9d2c2;
+  border: 0.0625rem dashed #6b6254;
+  text-decoration: line-through;
+}
+
+.carnius-ship-sheet .status-chip.power-output.power-inactive {
+  color: #5a5247;
+  background: #e5ded0;
+  border-color: #8a8070;
+}
+
+/* Module power-draw widget: also the on/off switch. */
+.carnius-ship-sheet .status-chip.power-draw {
+  width: auto;
+  height: auto;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.carnius-ship-sheet .status-chip.power-draw.power-on {
+  color: #5a3a00;
+  background: #f5dea0;
+  border-color: #b07d17;
+}
+
+.carnius-ship-sheet .status-chip.power-draw.power-off {
+  color: #4a3a26;
+  background: #d9d2c2;
+  border: 0.0625rem dashed #6b6254;
+  text-decoration: line-through;
+}
+
+.carnius-ship-sheet .status-chip.power-draw.power-inactive {
+  color: #5a5247;
+  background: #e5ded0;
+  border-color: #8a8070;
+}
+
+.carnius-ship-sheet .status-chip.power-draw:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.carnius-ship-sheet .module-card.is-offline {
+  border-left-color: #6b6254;
+}
+
+.carnius-ship-sheet .module-card.is-offline .module-name strong {
+  opacity: 0.7;
+}
+
 /* ------------------------------------------------------------------ */
 /* Crew rows                                                           */
 /* ------------------------------------------------------------------ */

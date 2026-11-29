@@ -53,6 +53,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       damageModule(event, target) { return this._damageModule(target.dataset.moduleId); },
       repairModule(event, target) { return this._repairModule(target.dataset.moduleId); },
       removeModule(event, target) { return this._removeModule(target.dataset.moduleId); },
+      togglePower(event, target) { return this._toggleModulePower(target.dataset.moduleId); },
       damagePool(event, target) { return this._damagePool(target.dataset.pool); },
       repairPool(event, target) { return this._repairPool(target.dataset.pool); },
       showPage(event, target) { return this._showPage(target.dataset.page); }
@@ -98,12 +99,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // One pass over the crew: role holders, role counts and energy totals.
     const crewCounts = { crew: 0, captain: 0, shipwright: 0, artillerist: 0 };
     const roleHolders = {};
-    let energyMax = 0;
+    let energyGross = 0;
     let somaticCrewCount = 0;
     for (const member of ship.crew) {
       crewCounts[member.role] += 1;
       roleHolders[member.role] ??= member;
-      if (member.mode === "energy") energyMax += getCrewEnergyContribution(member.rating);
+      if (member.mode === "energy") energyGross += getCrewEnergyContribution(member.rating);
       else if (member.mode === "somatic") somaticCrewCount += 1;
     }
 
@@ -113,6 +114,11 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       modulesById.set(prepared.id, prepared);
       return prepared;
     });
+
+    // Net maximum = crew Energy + generation - drain, counting only enabled, intact modules.
+    const energyDrain = getPowerDrain(ship.modules);
+    const energyGeneration = getPowerOutput(ship.modules);
+    const energyMax = Math.max(0, energyGross + energyGeneration - energyDrain);
 
     const roles = CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles;
     context.actionGroups = {};
@@ -124,11 +130,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
       ship[key] = (ship[key] ?? []).map(action => {
         const module = action.moduleId ? modulesById.get(action.moduleId) : null;
-        const status = module?.destroyed ? "disabled" : module?.automated ? "automated" : crewed ? "ready" : "uncrewed";
+        const status = module?.destroyed || module?.offline ? "disabled" : module?.automated ? "automated" : crewed ? "ready" : "uncrewed";
         return {
           ...action,
           moduleName: action.moduleId ? (module?.name || "Unknown Module") : "",
           moduleDestroyed: module?.destroyed ?? false,
+          moduleOffline: module?.offline ?? false,
           status
         };
       });
@@ -142,9 +149,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     ship.energy = { value: energyValue };
 
     context.energyMax = energyMax;
-    context.energyCrewCount = energyMax;
+    context.energyGross = energyGross;
+    context.energyDrain = energyDrain;
+    context.energyGeneration = energyGeneration;
+    context.energyCrewCount = energyGross;
     context.somaticCrewCount = somaticCrewCount;
-    context.energyState = energyMax <= 0 ? "none" : energyValue <= 0 ? "empty" : energyValue < energyMax ? "partial" : "full";
+    context.energyState = energyMax <= 0 ? (energyGross + energyGeneration > 0 ? "empty" : "none") : energyValue <= 0 ? "empty" : energyValue < energyMax ? "partial" : "full";
     context.crewRoles = roles;
     context.crewCounts = crewCounts;
 
@@ -359,8 +369,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   async _resetEnergy() {
     const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
-    const energyMax = await getCrewEnergyMax(ship.crew);
-    await this.actor.update({ [`flags.${MODULE_ID}.ship.energy`]: { value: energyMax } });
+    const { max } = await getShipEnergy(ship);
+    await this.actor.update({ [`flags.${MODULE_ID}.ship.energy`]: { value: max } });
   }
 
   async _addAction(group) {
@@ -486,12 +496,15 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (linkedModule && isModuleDestroyed(linkedModule)) {
       return ui.notifications.warn(`${action.name} is disabled because ${linkedModule.name} is destroyed.`);
     }
+    if (linkedModule?.enabled === false) {
+      return ui.notifications.warn(`${action.name} is disabled because ${linkedModule.name} is switched off.`);
+    }
 
     // Energy is only resolved (and linked actors only fetched) when the action actually costs something.
     const cost = Math.max(0, Number(action.cost) || 0);
     let remainingEnergy = null;
     if (cost > 0) {
-      const energyMax = await getCrewEnergyMax(crew);
+      const { max: energyMax } = await getShipEnergy(ship);
       const stored = ship.energy?.value;
       const available = stored == null ? energyMax : Math.max(0, Math.min(Number(stored) || 0, energyMax));
       if (cost > available) {
@@ -612,6 +625,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         <div class="form-group"><label>Module Name</label><input name="name" type="text" value="${esc(existing?.name || "")}" placeholder="Engines"></div>
         <div class="form-group"><label>Destructible Module</label><select name="destructible"><option value="true" ${destructible ? "selected" : ""}>Yes</option><option value="false" ${destructible ? "" : "selected"}>No</option></select></div>
         <div class="form-group"><label>Maximum Health</label><input name="maxHp" type="number" min="0" value="${esc(existing?.maxHp ?? 10)}"></div>
+        <div class="form-group"><label>Power Draw</label><input name="powerDraw" type="number" min="0" step="1" value="${esc(getModuleDraw(existing ?? {}))}"><p class="hint">Energy consumed each turn while the module is switched on and intact.</p></div>
+        <div class="form-group"><label>Power Output</label><input name="powerOutput" type="number" min="0" step="1" value="${esc(getModuleOutput(existing ?? {}))}"><p class="hint">Energy generated each turn (generators, reactors) while switched on and intact.</p></div>
         <div class="form-group"><label>Automated</label><select name="automated"><option value="false" ${existing?.automated === true ? "" : "selected"}>No</option><option value="true" ${existing?.automated === true ? "selected" : ""}>Yes</option></select></div>`
     });
 
@@ -622,6 +637,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       name,
       destructible: isDestructible,
       maxHp: isDestructible ? Math.max(0, Number(form.maxHp) || 0) : 0,
+      powerDraw: Math.max(0, Math.floor(Number(form.powerDraw)) || 0),
+      powerOutput: Math.max(0, Math.floor(Number(form.powerOutput)) || 0),
       automated: form.automated === "true"
     };
   }
@@ -716,6 +733,18 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return this.actor.update({ [`flags.${MODULE_ID}.ship.${field}.value`]: value });
   }
 
+  /** Switches a module on or off; the stored Energy is capped to the new net maximum. */
+  async _toggleModulePower(id) {
+    await this._updateShip(async ship => {
+      const module = (ship.modules ?? []).find(entry => entry.id === id);
+      if (!module) return;
+      module.enabled = module.enabled === false;
+      if (ship.energy?.value == null) return;
+      const { max } = await getShipEnergy(ship);
+      ship.energy.value = Math.min(Number(ship.energy.value) || 0, max);
+    });
+  }
+
   async _removeModule(id) {
     await this._updateShip(ship => {
       ship.modules = (ship.modules ?? []).filter(module => module.id !== id);
@@ -779,6 +808,40 @@ function getActorRating(actor, fallback = 0) {
     return levels || Number(actor.system?.details?.level ?? actor.system?.attributes?.level ?? 0) || 0;
   }
   return Number(fallback) || 0;
+}
+
+/** Energy drawn per turn by a module (0 when unset). */
+function getModuleDraw(module) {
+  return Math.max(0, Math.floor(Number(module.powerDraw)) || 0);
+}
+
+/** A module only drains power while switched on, intact and drawing more than 0. */
+function getPowerDrain(modules = []) {
+  return modules.reduce((total, module) => {
+    if (module.enabled === false || isModuleDestroyed(module)) return total;
+    return total + getModuleDraw(module);
+  }, 0);
+}
+
+/** Energy generated per turn by a module (0 when unset). */
+function getModuleOutput(module) {
+  return Math.max(0, Math.floor(Number(module.powerOutput)) || 0);
+}
+
+/** A module only generates power while switched on and intact. */
+function getPowerOutput(modules = []) {
+  return modules.reduce((total, module) => {
+    if (module.enabled === false || isModuleDestroyed(module)) return total;
+    return total + getModuleOutput(module);
+  }, 0);
+}
+
+/** Crew Energy (`gross`), passive module `drain`, module `generation`, and the resulting net `max`. */
+async function getShipEnergy(ship = {}) {
+  const gross = await getCrewEnergyMax(ship.crew);
+  const drain = getPowerDrain(ship.modules);
+  const generation = getPowerOutput(ship.modules);
+  return { gross, drain, generation, max: Math.max(0, gross + generation - drain) };
 }
 
 /** Total Energy pool of the energy-mode crew; linked actors are resolved in parallel. */
@@ -863,6 +926,11 @@ function prepareModule(module) {
   return {
     ...module,
     automated: module.automated === true,
+    powerDraw: getModuleDraw(module),
+    powerOutput: getModuleOutput(module),
+    enabled: module.enabled !== false,
+    offline: module.enabled === false,
+    draining: module.enabled !== false && state !== "destroyed" && getModuleDraw(module) > 0,
     hp,
     maxHp: max,
     destroyed: state === "destroyed",

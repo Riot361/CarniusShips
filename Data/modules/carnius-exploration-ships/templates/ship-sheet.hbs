@@ -9,6 +9,17 @@
           <i class="fas {{#if (eq energyState "empty")}}fa-battery-empty{{else}}fa-bolt{{/if}}" aria-hidden="true"></i>
           Energy <strong>{{ship.energy.value}}</strong> / {{energyMax}}{{#if (eq energyState "empty")}} &mdash; Depleted{{/if}}
         </span>
+        <span class="energy-drain {{#if energyDrain}}has-drain{{/if}}" title="Energy consumed each turn by powered modules">
+          <i class="fas fa-plug-circle-minus" aria-hidden="true"></i>
+          Net Drain <strong>{{energyDrain}}</strong>
+        </span>
+        <span class="energy-generation {{#if energyGeneration}}has-generation{{/if}}" title="Energy generated each turn by powered modules">
+          <i class="fas fa-plug-circle-plus" aria-hidden="true"></i>
+          Generation <strong>{{energyGeneration}}</strong>
+        </span>
+        <span class="energy-calc" title="Maximum Energy = crew Energy + Generation &minus; Net Drain">
+          Max: {{energyGross}} + {{energyGeneration}} &minus; {{energyDrain}} = <strong>{{energyMax}}</strong>
+        </span>
         <button type="button" class="reset-energy" data-action="resetEnergy" title="Reset energy for a new turn"><i class="fas fa-rotate"></i> Reset Turn</button>
       </div>
     </div>
@@ -160,7 +171,7 @@
         <div class="action-list">
           {{#each (lookup ../ship group.key) as |action|}}
             <article class="action-card status-{{action.status}}">
-              <button type="button" class="action-use" data-action="useAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="{{#if (eq action.status "disabled")}}Disabled: required module destroyed{{else}}Use {{action.name}}{{/if}}" {{#if (eq action.status "disabled")}}aria-disabled="true"{{/if}}>
+              <button type="button" class="action-use" data-action="useAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="{{#if (eq action.status "disabled")}}Disabled: required module is {{#if action.moduleDestroyed}}destroyed{{else}}switched off{{/if}}{{else}}Use {{action.name}}{{/if}}" {{#if (eq action.status "disabled")}}aria-disabled="true"{{/if}}>
                 <i class="fas fa-dice-d20"></i>
               </button>
               <div class="action-details">
@@ -183,7 +194,7 @@
                 {{/if}}
                 <small class="action-cost"><i class="fas fa-bolt"></i> {{action.cost}} Energy</small>
                 {{#if action.description}}<p>{{action.description}}</p>{{/if}}
-                {{#if action.moduleName}}<small class="action-module {{#if action.moduleDestroyed}}module-missing{{/if}}"><i class="fas fa-microchip"></i> {{action.moduleName}}{{#if action.moduleDestroyed}} — Destroyed{{/if}}</small>{{/if}}
+                {{#if action.moduleName}}<small class="action-module {{#if (or action.moduleDestroyed action.moduleOffline)}}module-missing{{/if}}"><i class="fas fa-microchip"></i> {{action.moduleName}}{{#if action.moduleDestroyed}} — Destroyed{{else if action.moduleOffline}} — Powered off{{/if}}</small>{{/if}}
               </div>
               <div class="action-card-controls">
                 <button type="button" class="icon-button edit" data-action="editAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="Edit Action">
@@ -209,7 +220,7 @@
       </div>
       <div class="module-list">
         {{#each ship.modules as |module|}}
-          <article class="module-card state-{{module.healthState}}">
+          <article class="module-card state-{{module.healthState}} {{#if module.offline}}is-offline{{/if}}">
             <div class="module-name">
               <strong>{{module.name}}</strong>
               {{#if module.destructible}}<small>{{module.hp}} / {{module.maxHp}} HP</small>{{else}}<small>No health pool</small>{{/if}}
@@ -219,6 +230,16 @@
                   <span class="status-chip module-automation automated state-automated" title="Actions linked to this module do not need their crew role"><i class="fas fa-robot" aria-hidden="true"></i> Automated</span>
                 {{else}}
                   <span class="status-chip module-automation manual state-manual" title="Actions linked to this module still need their crew role"><i class="fas fa-hand" aria-hidden="true"></i> Manual</span>
+                {{/if}}
+                {{#if module.powerDraw}}
+                  <button type="button" class="status-chip power-draw {{#if module.offline}}power-off{{else if module.destroyed}}power-inactive{{else}}power-on{{/if}}" data-action="togglePower" data-module-id="{{module.id}}" aria-pressed="{{#if module.offline}}false{{else}}true{{/if}}" title="{{#if module.offline}}Switched off: click to switch on{{else}}{{#if module.destroyed}}Destroyed: draws no power{{else}}Drawing {{module.powerDraw}} Energy per turn{{/if}}. Click to switch off{{/if}}">
+                    <i class="fas {{#if module.offline}}fa-power-off{{else}}fa-bolt{{/if}}" aria-hidden="true"></i> {{module.powerDraw}} Power &middot; {{#if module.offline}}Off{{else}}On{{/if}}
+                  </button>
+                {{/if}}
+                {{#if module.powerOutput}}
+                  <button type="button" class="status-chip power-output {{#if module.offline}}power-off{{else if module.destroyed}}power-inactive{{else}}power-on{{/if}}" data-action="togglePower" data-module-id="{{module.id}}" aria-pressed="{{#if module.offline}}false{{else}}true{{/if}}" title="{{#if module.offline}}Switched off: click to switch on{{else}}{{#if module.destroyed}}Destroyed: generates no power{{else}}Generating {{module.powerOutput}} Energy per turn{{/if}}. Click to switch off{{/if}}">
+                    <i class="fas {{#if module.offline}}fa-power-off{{else}}fa-plug-circle-bolt{{/if}}" aria-hidden="true"></i> +{{module.powerOutput}} Output &middot; {{#if module.offline}}Off{{else}}On{{/if}}
+                  </button>
                 {{/if}}
               </span>
             </div>

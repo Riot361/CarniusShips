@@ -38,14 +38,23 @@
         <span>{{energyCrewCount}} Energy</span>
         <span>{{somaticCrewCount}} Somatic</span>
       </div>
+      <div class="crew-drop-zone"><i class="fas fa-arrow-down"></i> Drag an Actor here to assign crew</div>
       <div class="crew-list">
         {{#each ship.crew as |member|}}
-          <div class="crew-row">
+          <div class="crew-row {{#if member.missing}}missing{{/if}}">
             {{#if member.img}}<img src="{{member.img}}">{{else}}<div class="crew-placeholder"><i class="fas fa-user"></i></div>{{/if}}
             <div class="crew-name">
-              <strong>{{member.name}}</strong>
-              {{#if member.role}}<small>{{member.role}}</small>{{/if}}
+              {{#if member.linked}}
+                <button type="button" class="linked-name" data-action="openCrew" data-crew-id="{{member.id}}" title="Open crew sheet">
+                  <strong>{{member.name}}</strong>
+                  {{#if member.actorType}}<small>{{member.actorType}}</small>{{/if}}
+                </button>
+              {{else}}
+                <strong>{{member.name}}</strong>
+              {{/if}}
+              {{#if member.missing}}<small class="missing-link">Linked Actor missing</small>{{/if}}
             </div>
+            <input class="crew-role" type="text" data-crew-role="{{member.id}}" value="{{member.role}}" placeholder="Role">
             <button type="button" class="crew-mode {{member.mode}}" data-action="setCrewMode" data-crew-id="{{member.id}}">
               {{#if (eq member.mode "energy")}}Energy{{else}}Somatic{{/if}}
             </button>

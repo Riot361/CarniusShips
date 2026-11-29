@@ -7,9 +7,9 @@
             "name": "Riot361"
         }
     ],
-    "version": "0.1.0",
-    "manifest": "https://raw.githubusercontent.com/riot361/Carnius-Ships/main/Data/modules/carnius-exploration-ships/module.json",
-    "download": "https://github.com/riot361/Carnius-Ships/archive/carnius-exploration-ships.zip",
+    "version": "0.1.3",
+    "manifest": "https://github.com/Riot361/CarniusShips/releases/download/Alpha/module.json",
+    "download": "https://github.com/Riot361/CarniusShips/releases/download/Alpha/carnius-exploration-ships.zip",
     "compatibility": {
         "minimum": "13",
         "verified": "13"

@@ -3,7 +3,7 @@ const { ActorSheetV2 } = foundry.applications.sheets;
 
 class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static DEFAULT_OPTIONS = {
-    classes: ["carnius-ships", "dnd5e", "sheet", "actor", "vehicle"],
+    classes: ["carnius-exploration-ships", "dnd5e", "sheet", "actor", "vehicle"],
     position: { width: 760, height: 780 },
     window: { resizable: true },
     form: {
@@ -14,17 +14,15 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static PARTS = {
     sheet: {
-      template: "modules/carnius-ships/templates/ship-sheet.hbs",
+      template: "modules/carnius-exploration-ships/templates/ship-sheet.hbs",
       scrollable: [".sheet-body"]
     }
   };
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const ship = this.actor.getFlag("carnius-ships", "ship") ?? {};
-
-    context.system = this.actor.system;
-    context.ship = foundry.utils.mergeObject({
+    const ship = this.actor.getFlag("carnius-exploration-ships", "ship") ?? {};
+    const rawShip = foundry.utils.mergeObject({
       armorClass: 10,
       hp: { value: 0, max: 0, temp: 0 },
       speed: 0,
@@ -37,6 +35,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       weapons: []
     }, ship, { inplace: false });
 
+    context.ship = await this._prepareCrewLinks(rawShip);
+
     context.actionGroups = {
       captainActions: { key: "captainActions", title: "Captain Actions", icon: "fa-anchor" },
       shipActions: { key: "shipActions", title: "Ship Actions", icon: "fa-gears" },
@@ -48,8 +48,88 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return context;
   }
 
+  async _prepareCrewLinks(ship) {
+    const crew = await Promise.all((ship.crew ?? []).map(async member => {
+      if (!member.actorUuid) return { ...member, linked: false };
+      const actor = await fromUuid(member.actorUuid);
+      if (!actor) return { ...member, linked: true, missing: true };
+      return {
+        ...member,
+        name: actor.name,
+        img: actor.img,
+        linked: true,
+        missing: false,
+        actorType: actor.type
+      };
+    }));
+    return { ...ship, crew };
+  }
+
+  _canDragDrop(selector) {
+    return this.isEditable;
+  }
+
+  async _onDrop(event) {
+    event.preventEvent?.();
+    event.preventDefault();
+
+    const crewSection = event.target.closest(".crew-section");
+    if (!crewSection) return;
+
+    let data;
+    try {
+      data = JSON.parse(event.dataTransfer.getData("text/plain"));
+    } catch (error) {
+      return;
+    }
+
+    if (data.type !== "Actor") return ui.notifications.warn("Only Actors can be assigned as crew.");
+
+    const actor = await fromUuid(data.uuid);
+    if (!actor) return;
+    if (!["character", "npc"].includes(actor.type)) {
+      return ui.notifications.warn("Only player characters and NPCs can be assigned as crew.");
+    }
+
+    await this._updateShip(ship => {
+      ship.crew ??= [];
+      const alreadyAssigned = ship.crew.some(member => member.actorUuid === actor.uuid);
+      if (alreadyAssigned) {
+        ui.notifications.info(`${actor.name} is already assigned to this ship.`);
+        return;
+      }
+      ship.crew.push({
+        id: foundry.utils.randomID(),
+        actorUuid: actor.uuid,
+        name: actor.name,
+        img: actor.img,
+        role: "",
+        mode: "energy",
+        linked: true
+      });
+    });
+  }
+
   _onRender(context, options) {
     super._onRender(context, options);
+
+    this.element.querySelectorAll(".crew-section").forEach(section => {
+      section.addEventListener("dragenter", event => {
+        event.preventDefault();
+        section.classList.add("drag-over");
+      });
+      section.addEventListener("dragover", event => {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      });
+      section.addEventListener("dragleave", event => {
+        if (!section.contains(event.relatedTarget)) section.classList.remove("drag-over");
+      });
+      section.addEventListener("drop", event => {
+        section.classList.remove("drag-over");
+        this._onDrop(event);
+      });
+    });
 
     this.element.querySelectorAll("[data-field]").forEach(input => {
       input.addEventListener("change", this._onStatChange.bind(this));
@@ -58,14 +138,20 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     this.element.querySelectorAll("[data-action]").forEach(button => {
       button.addEventListener("click", this._onSheetAction.bind(this));
     });
+
+    this.element.querySelectorAll("[data-crew-role]").forEach(input => {
+      input.addEventListener("change", event => {
+        this._setCrewRole(event.currentTarget.dataset.crewRole, event.currentTarget.value);
+      });
+    });
   }
 
   async _onStatChange(event) {
     const input = event.currentTarget;
     const value = input.type === "number" ? Number(input.value) : input.value;
-    const ship = foundry.utils.deepClone(this.actor.getFlag("carnius-ships", "ship") ?? {});
+    const ship = foundry.utils.deepClone(this.actor.getFlag("carnius-exploration-ships", "ship") ?? {});
     foundry.utils.setProperty(ship, input.dataset.field, value);
-    await this.actor.setFlag("carnius-ships", "ship", ship);
+    await this.actor.setFlag("carnius-exploration-ships", "ship", ship);
   }
 
   async _onSheetAction(event) {
@@ -75,6 +161,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     if (action === "addCrew") return this._addCrew();
     if (action === "removeCrew") return this._removeCrew(button.dataset.crewId);
+    if (action === "openCrew") return this._openCrew(button.dataset.crewId);
     if (action === "setCrewMode") return this._toggleCrewMode(button.dataset.crewId);
     if (action === "addAction") return this._addAction(button.dataset.group);
     if (action === "removeAction") return this._removeAction(button.dataset.group, button.dataset.actionId);
@@ -82,9 +169,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _updateShip(mutator) {
-    const ship = foundry.utils.deepClone(this.actor.getFlag("carnius-ships", "ship") ?? {});
+    const ship = foundry.utils.deepClone(this.actor.getFlag("carnius-exploration-ships", "ship") ?? {});
     await mutator(ship);
-    await this.actor.setFlag("carnius-ships", "ship", ship);
+    await this.actor.setFlag("carnius-exploration-ships", "ship", ship);
   }
 
   async _addCrew() {
@@ -163,7 +250,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _useAction(group, id) {
-    const ship = this.actor.getFlag("carnius-ships", "ship") ?? {};
+    const ship = this.actor.getFlag("carnius-exploration-ships", "ship") ?? {};
     const action = (ship[group] ?? []).find(entry => entry.id === id);
     if (!action) return;
 
@@ -172,12 +259,29 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`
     });
   }
+
+  async _openCrew(id) {
+    const ship = this.actor.getFlag("carnius-exploration-ships", "ship") ?? {};
+    const member = (ship.crew ?? []).find(entry => entry.id === id);
+    if (!member?.actorUuid) return;
+
+    const actor = await fromUuid(member.actorUuid);
+    if (!actor) return ui.notifications.warn("The linked crew Actor could not be found.");
+    actor.sheet.render(true);
+  }
+
+  async _setCrewRole(id, role) {
+    await this._updateShip(ship => {
+      const member = (ship.crew ?? []).find(entry => entry.id === id);
+      if (member) member.role = role;
+    });
+  }
 }
 
 Hooks.once("init", () => {
   foundry.applications.apps.DocumentSheetConfig.registerSheet(
     foundry.documents.Actor,
-    "carnius-ships",
+    "carnius-exploration-ships",
     CarniusShipSheet,
     {
       label: "Carnius Special Vehicle",
@@ -185,11 +289,7 @@ Hooks.once("init", () => {
     }
   );
 
-  loadTemplates(["modules/carnius-ships/templates/ship-sheet.hbs"]);
-
-  CONFIG.Actor.sheetClasses.vehicle["carnius-ships.CarniusShipSheet"] = {
-    id: "CarniusShipSheet",
-    label: "Carnius Special Vehicle",
-    cls: CarniusShipSheet
-  };
+  foundry.applications.handlebars.loadTemplates([
+    "modules/carnius-exploration-ships/templates/ship-sheet.hbs"
+  ]);
 });

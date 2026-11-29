@@ -1,7 +1,7 @@
 {
     "id": "carnius-ships",
     "title": "Carnius Ships - A Space Exploration Mod",
-    "description": "Carnius Ships is a mod that adds functionality for the space 'Exploration' ships of the Carnius setting.",
+    "description": "Adds a custom sheet for special exploration vehicles with crew modes, ship statistics, and categorized actions.",
     "authors": [
         {
             "name": "Riot361"
@@ -9,7 +9,25 @@
     ],
     "version": "1.0.0",
     "compatibility": {
-        "minimum": "10",
-        "verified": "12"
+        "minimum": "13",
+        "verified": "13"
+    },
+    "esmodules": [
+        "scripts/carnius-ship-sheet.js"
+    ],
+    "styles": [
+        "styles/carnius-ship-sheet.css"
+    ],
+    "system": "dnd5e",
+    "relationships": {
+        "systems": [
+            {
+                "id": "dnd5e",
+                "type": "system",
+                "compatibility": {
+                    "minimum": "5.0.0"
+                }
+            }
+        ]
     }
 }

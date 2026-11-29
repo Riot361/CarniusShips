@@ -10,6 +10,17 @@ const ACTION_GROUPS = {
   shipActions: { title: "Ship Actions", icon: "fa-gears" },
   weapons: { title: "Weapons", icon: "fa-crosshairs" }
 };
+const SHEET_PAGES = ["overview", "crew", ...Object.keys(ACTION_GROUPS), "modules"];
+const POOLS = {
+  hull: {
+    label: "Hull",
+    states: { healthy: "Intact", damaged: "Damaged", critical: "Critical", destroyed: "Destroyed", none: "Not set" }
+  },
+  shields: {
+    label: "Shields",
+    states: { healthy: "Fully charged", damaged: "Reduced", critical: "Low", destroyed: "Down", none: "No shields" }
+  }
+};
 const ACTION_TYPE_LABELS = {
   attack: "Attack", heal: "Healing", movement: "Movement", repair: "Repair",
   defense: "Defense", check: "Ability Check", buff: "Buff", debuff: "Debuff",
@@ -41,9 +52,15 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       editModule(event, target) { return this._editModule(target.dataset.moduleId); },
       damageModule(event, target) { return this._damageModule(target.dataset.moduleId); },
       repairModule(event, target) { return this._repairModule(target.dataset.moduleId); },
-      removeModule(event, target) { return this._removeModule(target.dataset.moduleId); }
+      removeModule(event, target) { return this._removeModule(target.dataset.moduleId); },
+      damagePool(event, target) { return this._damagePool(target.dataset.pool); },
+      repairPool(event, target) { return this._repairPool(target.dataset.pool); },
+      showPage(event, target) { return this._showPage(target.dataset.page); }
     }
   };
+
+  /** Page currently shown; kept across re-renders. */
+  _activePage = "overview";
 
   static PARTS = {
     sheet: {
@@ -69,6 +86,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       weapons: []
     }, stored, { inplace: false }));
     context.ship = ship;
+    context.activePage = this._activePage;
+    context.hull = preparePool("hull", ship.hp?.value, ship.hp?.max, ship.hp?.temp);
+    context.shields = preparePool("shields", ship.shields?.value, ship.shields?.max);
 
     // One pass over the crew: role holders, role counts and energy totals.
     const crewCounts = { crew: 0, captain: 0, shipwright: 0, artillerist: 0 };
@@ -231,7 +251,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   _onRender(context, options) {
     super._onRender(context, options);
     if (this.isEditable) return;
-    const controls = this.element.querySelectorAll(".carnius-ship-sheet :is(input, select, textarea, button:not(.linked-name))");
+    const controls = this.element.querySelectorAll(".carnius-ship-sheet :is(input, select, textarea, button:not(.linked-name, .sheet-tab))");
     for (const control of controls) control.disabled = true;
   }
 
@@ -645,6 +665,51 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
   }
 
+  _showPage(page) {
+    if (!SHEET_PAGES.includes(page)) return;
+    this._activePage = page;
+    const root = this.element;
+    for (const tab of root.querySelectorAll(".sheet-tab")) {
+      const active = tab.dataset.page === page;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", String(active));
+    }
+    for (const section of root.querySelectorAll(".sheet-page")) {
+      section.classList.toggle("active", section.dataset.page === page);
+    }
+    const body = root.querySelector(".sheet-body");
+    if (body) body.scrollTop = 0;
+  }
+
+  /** Hull damage is absorbed by temporary HP first; shield damage only reduces the shield pool. */
+  async _damagePool(pool) {
+    if (!POOLS[pool]) return;
+    const amount = await promptAmount(`Damage ${POOLS[pool].label}`, "Damage Amount", "Apply Damage");
+    if (!amount) return;
+    const path = `flags.${MODULE_ID}.ship`;
+    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
+
+    if (pool === "shields") {
+      const value = Math.max(0, (Number(ship.shields?.value) || 0) - amount);
+      return this.actor.update({ [`${path}.shields.value`]: value });
+    }
+    const temp = Math.max(0, Number(ship.hp?.temp) || 0);
+    const absorbed = Math.min(temp, amount);
+    const value = Math.max(0, (Number(ship.hp?.value) || 0) - (amount - absorbed));
+    return this.actor.update({ [`${path}.hp.temp`]: temp - absorbed, [`${path}.hp.value`]: value });
+  }
+
+  async _repairPool(pool) {
+    if (!POOLS[pool]) return;
+    const amount = await promptAmount(`Repair ${POOLS[pool].label}`, "Repair Amount", "Apply Repair");
+    if (!amount) return;
+    const ship = this.actor.getFlag(MODULE_ID, "ship") ?? {};
+    const field = pool === "shields" ? "shields" : "hp";
+    const max = Math.max(0, Number(ship[field]?.max) || 0);
+    const value = Math.min(max, (Number(ship[field]?.value) || 0) + amount);
+    return this.actor.update({ [`flags.${MODULE_ID}.ship.${field}.value`]: value });
+  }
+
   async _removeModule(id) {
     await this._updateShip(ship => {
       ship.modules = (ship.modules ?? []).filter(module => module.id !== id);
@@ -749,6 +814,29 @@ const MODULE_HEALTH_STATES = {
   destroyed: { healthLabel: "Destroyed", healthIcon: "fa-skull" },
   indestructible: { healthLabel: "Indestructible", healthIcon: "fa-shield-halved" }
 };
+
+/** Hull / shield pool display data, using the same state vocabulary as modules. */
+function preparePool(kind, value, max, temp = 0) {
+  const maximum = Math.max(0, Number(max) || 0);
+  const current = Math.max(0, Number(value) || 0);
+  const percent = maximum > 0 ? Math.min(100, (current / maximum) * 100) : 0;
+
+  let state = "healthy";
+  if (maximum <= 0) state = "none";
+  else if (current <= 0) state = "destroyed";
+  else if (percent <= 25) state = "critical";
+  else if (current < maximum) state = "damaged";
+
+  return {
+    value: current,
+    max: maximum,
+    temp: Math.max(0, Number(temp) || 0),
+    percent,
+    state,
+    label: POOLS[kind].states[state],
+    icon: state === "none" ? "fa-minus" : MODULE_HEALTH_STATES[state].healthIcon
+  };
+}
 
 /** A module with a health pool and no health left is destroyed. */
 function isModuleDestroyed(module) {

@@ -175,27 +175,21 @@
   box-shadow: inset 0 0 0 0.1875rem #f8f1d8;
 }
 
-.carnius-ship-sheet .sheet-section summary {
+.carnius-ship-sheet .sheet-section .section-title {
   min-height: 2.5rem;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem;
   padding: 0.25rem 0;
   border-bottom: 0.0625rem solid var(--sheet-rule);
-  cursor: pointer;
-  list-style: none;
-}
-
-.carnius-ship-sheet .sheet-section summary::-webkit-details-marker,
-.carnius-ship-sheet .sheet-section summary::marker {
-  display: none;
 }
 
 .carnius-ship-sheet .sheet-section h2 {
   min-width: 0;
   margin: 0;
+  padding: 0;
   color: var(--sheet-red-dark);
+  border: 0;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.05rem;
   line-height: 1.25;
@@ -203,9 +197,59 @@
   letter-spacing: 0.04em;
 }
 
-.carnius-ship-sheet .collapse-icon {
+/* Pages: only the active one is shown. */
+.carnius-ship-sheet .sheet-page {
+  display: none;
+}
+
+.carnius-ship-sheet .sheet-page.active {
+  display: block;
+}
+
+.carnius-ship-sheet .sheet-tabs {
   flex: 0 0 auto;
-  color: var(--sheet-red);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.4rem 0.75rem 0;
+  background: #c4af7e;
+  border-bottom: 0.125rem solid var(--sheet-rule);
+}
+
+.carnius-ship-sheet .sheet-tab {
+  position: relative;
+  top: 0.125rem;
+  min-height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  color: var(--sheet-red-dark);
+  background: #e0d0a0;
+  border: 0.0625rem solid var(--sheet-rule);
+  border-bottom: 0;
+  border-radius: 0.375rem 0.375rem 0 0;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.carnius-ship-sheet .sheet-tab:hover {
+  background: #ecdfb6;
+}
+
+.carnius-ship-sheet .sheet-tab.active {
+  color: #fff7df;
+  background: var(--sheet-red);
+  border-color: var(--sheet-red-dark);
+}
+
+.carnius-ship-sheet .sheet-tab .tab-warning {
+  color: #a3382f;
+}
+
+.carnius-ship-sheet .sheet-tab.active .tab-warning {
+  color: #ffd2a0;
 }
 
 .carnius-ship-sheet .section-heading {
@@ -220,32 +264,135 @@
 
 .carnius-ship-sheet .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
   min-width: 0;
+  margin-top: 0.65rem;
 }
 
-.carnius-ship-sheet .stats-grid label {
+.carnius-ship-sheet .stat-box,
+.carnius-ship-sheet .resistances-box,
+.carnius-ship-sheet .pool-card {
   min-width: 0;
-  min-height: 4rem;
-  display: grid;
-  grid-template-columns: minmax(5rem, 1fr) minmax(3.75rem, auto);
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.45rem;
+  padding: 0.55rem;
   background: rgba(255, 250, 224, 0.75);
   border: 0.0625rem solid var(--sheet-rule);
   border-radius: 0.25rem;
 }
 
-.carnius-ship-sheet .stats-grid label span:first-child {
+.carnius-ship-sheet .stat-box,
+.carnius-ship-sheet .resistances-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.carnius-ship-sheet .resistances-box {
+  grid-column: 1 / -1;
+}
+
+.carnius-ship-sheet .stat-box > span,
+.carnius-ship-sheet .resistances-box > span,
+.carnius-ship-sheet .pool-fields label > span {
   min-width: 0;
-  width: auto;
   color: var(--sheet-red-dark);
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
   line-height: 1.15;
   text-transform: uppercase;
+}
+
+.carnius-ship-sheet .resistances-box > span {
+  flex: 0 0 auto;
+}
+
+.carnius-ship-sheet .pool-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  border-left: 0.25rem solid #3f7a4e;
+}
+
+.carnius-ship-sheet .pool-head,
+.carnius-ship-sheet .pool-bar {
+  grid-column: 1 / -1;
+}
+
+.carnius-ship-sheet .pool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  color: var(--sheet-red-dark);
+}
+
+.carnius-ship-sheet .pool-bar {
+  height: 0.75rem;
+  overflow: hidden;
+  background: #d0bca0;
+  border: 0.0625rem solid var(--sheet-rule);
+  border-radius: 0.375rem;
+}
+
+.carnius-ship-sheet .pool-bar-fill {
+  height: 100%;
+  background: #3f7a4e;
+}
+
+.carnius-ship-sheet .pool-fields {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.carnius-ship-sheet .pool-fields label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.75rem;
+}
+
+.carnius-ship-sheet .pool-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.carnius-ship-sheet .pool-card.state-damaged {
+  border-left-color: #b07d17;
+}
+
+.carnius-ship-sheet .pool-card.state-damaged .pool-bar-fill {
+  background: #b07d17;
+}
+
+.carnius-ship-sheet .pool-card.state-critical {
+  border-left-color: #a3382f;
+}
+
+.carnius-ship-sheet .pool-card.state-critical .pool-bar-fill {
+  background: #a3382f;
+}
+
+.carnius-ship-sheet .pool-card.state-destroyed {
+  border-left-color: #4e1717;
+  background: rgba(122, 31, 31, 0.14);
+}
+
+.carnius-ship-sheet .pool-card.state-destroyed .pool-bar-fill {
+  background: #4e1717;
+}
+
+.carnius-ship-sheet .pool-card.state-none {
+  border-left-color: #6b7b89;
+}
+
+.carnius-ship-sheet .status-chip.state-none {
+  color: #3d4a57;
+  background: #dde3e8;
+  border-color: #6b7b89;
 }
 
 .carnius-ship-sheet input,
@@ -262,19 +409,19 @@
   min-height: var(--control-h);
 }
 
-.carnius-ship-sheet .stats-grid input {
-  width: 3.875rem;
-  min-width: 3.875rem;
+.carnius-ship-sheet .stat-box input,
+.carnius-ship-sheet .pool-fields input {
+  width: 4.5rem;
+  min-width: 0;
   height: var(--control-h);
-  background: transparent;
   text-align: center;
   font-weight: 700;
 }
 
-.carnius-ship-sheet .stats-grid .wide input {
-  width: 100%;
+.carnius-ship-sheet .resistances-box input {
+  flex: 1 1 0;
+  width: auto;
   min-width: 0;
-  text-align: left;
 }
 
 .carnius-ship-sheet .crew-summary,

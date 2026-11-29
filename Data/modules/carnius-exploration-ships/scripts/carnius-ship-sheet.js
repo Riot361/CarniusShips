@@ -10,8 +10,16 @@ const ACTION_GROUPS = {
   shipActions: { title: "Ship Actions", icon: "fa-gears" },
   weapons: { title: "Weapons", icon: "fa-crosshairs" }
 };
-const SHEET_PAGES = ["overview", "crew", ...Object.keys(ACTION_GROUPS), "modules"];
-/** Hull and shields share one card; `source` is the ship field, `fields` are [label, key] inputs. */
+// Modules and Facilities share one stored list (`ship.modules`); `kind` only decides which page shows an entry.
+const MODULE_KINDS = {
+  module: { label: "Module", plural: "Modules", icon: "fa-microchip", page: "modules", empty: "No modules configured." },
+  facility: { label: "Facility", plural: "Facilities", icon: "fa-door-open", page: "facilities", empty: "No facilities configured." }
+};
+const SHEET_PAGES = ["overview", "crew", ...Object.keys(ACTION_GROUPS), ...Object.values(MODULE_KINDS).map(kind => kind.page)];
+/**
+ * Hull and Barrier share one card layout; `source` is the ship field, `fields` are [label, key] inputs.
+ * Barrier is rare, so it is `compact`. Its data is still stored under the original `shields` key.
+ */
 const POOLS = {
   hull: {
     label: "Hull", icon: "fa-ship", source: "hp", ariaLabel: "Hull HP",
@@ -20,10 +28,10 @@ const POOLS = {
     states: { healthy: "Intact", damaged: "Damaged", critical: "Critical", destroyed: "Destroyed", none: "Not set" }
   },
   shields: {
-    label: "Shields", icon: "fa-shield-halved", source: "shields", ariaLabel: "Shields",
-    fields: [["Shields", "value"], ["Max", "max"]],
-    damageTitle: "Damage Shields", repairTitle: "Restore Shields",
-    states: { healthy: "Fully charged", damaged: "Reduced", critical: "Low", destroyed: "Down", none: "No shields" }
+    label: "Barrier", icon: "fa-shield-halved", source: "shields", ariaLabel: "Barrier", compact: true,
+    fields: [["Barrier", "value"], ["Max", "max"]],
+    damageTitle: "Damage Barrier", repairTitle: "Restore Barrier",
+    states: { healthy: "Fully charged", damaged: "Reduced", critical: "Low", destroyed: "Down", none: "No barrier" }
   }
 };
 // [ship field, label, placeholder]
@@ -72,11 +80,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       removeAction(event, target) { return this._removeAction(target.dataset.group, target.dataset.actionId); },
       editAction(event, target) { return this._editAction(target.dataset.group, target.dataset.actionId); },
       useAction(event, target) { return this._useAction(target.dataset.group, target.dataset.actionId); },
-      addModule() { return this._addModule(); },
+      addModule(event, target) { return this._addModule(null, target.dataset.kind); },
       editModule(event, target) { return this._editModule(target.dataset.moduleId); },
       damageModule(event, target) { return this._adjustModule(target.dataset.moduleId, false); },
       repairModule(event, target) { return this._adjustModule(target.dataset.moduleId, true); },
       removeModule(event, target) { return this._removeModule(target.dataset.moduleId); },
+      adjustCharges(event, target) { return this._adjustCharges(target.dataset.moduleId, target.dataset.delta); },
       togglePower(event, target) { return this._toggleModulePower(target.dataset.moduleId); },
       damagePool(event, target) { return this._adjustPool(target.dataset.pool, false); },
       repairPool(event, target) { return this._adjustPool(target.dataset.pool, true); },
@@ -133,10 +142,13 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     const modulesById = new Map();
     ship.modules = (ship.modules ?? []).map(module => {
-      const prepared = prepareModule(module);
+      const prepared = prepareModule(module, ship.armorClass);
       modulesById.set(prepared.id, prepared);
       return prepared;
     });
+    context.modulePages = Object.entries(MODULE_KINDS).map(([kind, definition]) => ({
+      kind, ...definition, items: ship.modules.filter(module => module.kind === kind)
+    }));
 
     // Net maximum = crew Energy + generation - drain, counting only enabled, intact modules.
     const energyDrain = getPowerDrain(ship.modules);
@@ -183,7 +195,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         key: group.key, title: group.title, icon: group.icon,
         warning: group.roleAssigned ? "" : `Uncrewed: requires ${group.roleLabel}`
       })),
-      { key: "modules", title: "Modules", icon: "fa-microchip" }
+      ...context.modulePages.map(page => ({ key: page.page, title: page.plural, icon: page.icon }))
     ].map(tab => ({ ...tab, active: tab.key === this._activePage }));
 
     const storedEnergy = ship.energy?.value;
@@ -459,7 +471,11 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   async _configureTypedAction(actionType, existing = null) {
     const ship = this._ship();
     const type = ACTION_TYPES[actionType] ?? ACTION_TYPES.utility;
-    const moduleOptions = [["", "No Module"], ...(ship.modules ?? []).map(module => [module.id, module.name]), ["__create__", "Create Custom Module..."]];
+    const moduleOptions = [
+      ["", "No Module"],
+      ...(ship.modules ?? []).map(module => [module.id, module.kind === "facility" ? `${module.name} (Facility)` : module.name]),
+      ["__create__", "Create Custom Module..."]
+    ];
 
     // Editing keeps stored values (including legacy `damage` / `damageType`); new actions get defaults.
     const initial = (name, fallback) => {
@@ -616,58 +632,81 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     actor.sheet.render(true);
   }
 
-  /** Prompts for module settings; returns null when cancelled or unnamed. */
-  async _promptModule(existing = null) {
-    const destructible = existing?.destructible !== false;
+  /** Prompts for module (or facility) settings; returns null when cancelled or unnamed. */
+  async _promptModule(existing = null, kind = "module") {
+    kind = existing?.kind ?? (kind in MODULE_KINDS ? kind : "module");
+    const { label } = MODULE_KINDS[kind];
     const yesNo = [["true", "Yes"], ["false", "No"]];
     const form = await promptForm({
-      title: existing ? "Edit Module" : "Create Module",
-      label: existing ? "Save Module" : "Create Module",
+      title: existing ? `Edit ${label}` : `Create ${label}`,
+      label: existing ? `Save ${label}` : `Create ${label}`,
       content: [
-        inputField("Module Name", "name", existing?.name, { attrs: 'placeholder="Engines"' }),
-        selectField("Destructible Module", "destructible", yesNo, String(destructible)),
-        inputField("Maximum Health", "maxHp", existing?.maxHp ?? 10, { type: "number", attrs: 'min="0"' }),
+        inputField(`${label} Name`, "name", existing?.name, { attrs: `placeholder="${kind === "facility" ? "Medbay" : "Engines"}"` }),
+        checkField("Targetable", "targetable", existing ? isTargetable(existing) : true, `Targetable ${label.toLowerCase()}s have a health pool and Armor Class shown on the sheet. Untargetable ones have neither.`),
+        inputField("Maximum Health", "maxHp", existing?.maxHp || 10, { type: "number", attrs: 'min="0"' }),
+        inputField("Armor Class", "armorClass", existing?.armorClass ?? "", { type: "number", attrs: 'step="1" placeholder="Ship AC"', hint: "Leave blank to use the ship's AC." }),
         inputField("Power Draw", "powerDraw", getModuleDraw(existing ?? {}), { type: "number", attrs: 'min="0" step="1"', hint: "Energy consumed each turn while the module is switched on and intact." }),
         inputField("Power Output", "powerOutput", getModuleOutput(existing ?? {}), { type: "number", attrs: 'min="0" step="1"', hint: "Energy generated each turn (generators, reactors) while switched on and intact." }),
-        selectField("Automated", "automated", yesNo.toReversed(), String(existing?.automated === true))
+        selectField("Automated", "automated", yesNo.toReversed(), String(existing?.automated === true)),
+        inputField("Maximum Charges", "maxCharges", getModuleMaxCharges(existing ?? {}), { type: "number", attrs: 'min="0" step="1"', hint: `Optional resource counter, such as ammunition. Adjusted by hand from the ${label.toLowerCase()}'s card; 0 means none.` }),
+        textareaField("Description (optional)", "description", existing?.description, `rows="3" placeholder="A short blurb shown on the ${label.toLowerCase()}"`)
       ].join("")
     });
 
     const name = (form?.name ?? "").trim();
     if (!name) return null;
-    const isDestructible = form.destructible === "true";
+    const targetable = form.targetable === "on";
+    const armorClass = String(form.armorClass ?? "").trim();
     return {
       name,
-      destructible: isDestructible,
-      maxHp: isDestructible ? Math.max(0, Number(form.maxHp) || 0) : 0,
+      kind,
+      targetable,
+      maxHp: targetable ? Math.max(0, Number(form.maxHp) || 0) : 0,
+      armorClass: targetable && armorClass !== "" && Number.isFinite(Number(armorClass)) ? Math.floor(Number(armorClass)) : null,
       powerDraw: Math.max(0, Math.floor(Number(form.powerDraw)) || 0),
       powerOutput: Math.max(0, Math.floor(Number(form.powerOutput)) || 0),
-      automated: form.automated === "true"
+      automated: form.automated === "true",
+      maxCharges: Math.max(0, Math.floor(Number(form.maxCharges)) || 0),
+      description: (form.description ?? "").trim()
     };
   }
 
-  async _addModule(existing = null) {
-    const data = await this._promptModule(existing);
+  async _addModule(existing = null, kind = "module") {
+    const data = await this._promptModule(existing, kind);
     if (!data) return;
 
     await this._updateShip(ship => {
       ship.modules ??= [];
       if (!existing) {
-        ship.modules.push({ id: foundry.utils.randomID(), ...data, hp: data.maxHp });
+        ship.modules.push({ id: foundry.utils.randomID(), ...data, hp: data.maxHp, charges: data.maxCharges });
         return;
       }
       const module = byId(ship.modules, existing.id);
       if (!module) return;
-      // A module that was previously indestructible starts at full health when made destructible.
-      const wasDestructible = (Number(module.maxHp) || 0) > 0;
-      const hp = wasDestructible ? Math.min(Number(module.hp) || 0, data.maxHp) : data.maxHp;
-      Object.assign(module, data, { hp });
+      // A module that was not targetable starts at full health when made targetable.
+      const hadHealth = isTargetable(module) && (Number(module.maxHp) || 0) > 0;
+      const hp = hadHealth ? Math.min(Number(module.hp) || 0, data.maxHp) : data.maxHp;
+      // Charges likewise start full when first added, and are capped when the maximum is lowered.
+      const charges = getModuleMaxCharges(module) > 0 ? Math.min(Number(module.charges) || 0, data.maxCharges) : data.maxCharges;
+      Object.assign(module, data, { hp, charges });
+      delete module.destructible;
     });
   }
 
   async _editModule(id) {
     const module = byId(this._ship().modules, id);
     if (module) await this._addModule(module);
+  }
+
+  /** Manual charge adjustment: `delta` is a number of charges, or "max" to refill. */
+  async _adjustCharges(id, delta) {
+    await this._updateShip(ship => {
+      const module = byId(ship.modules, id);
+      const max = getModuleMaxCharges(module ?? {});
+      if (!max) return;
+      const current = Math.max(0, Math.min(max, Number(module.charges) || 0));
+      module.charges = delta === "max" ? max : Math.max(0, Math.min(max, current + (Math.floor(Number(delta)) || 0)));
+    });
   }
 
   /** Damage or repair (`repair`) a module's health. */
@@ -677,7 +716,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     await this._updateShip(ship => {
       const module = byId(ship.modules, id);
-      if (!module?.destructible) return;
+      if (!module || !isTargetable(module)) return;
       const hp = Number(module.hp) || 0;
       module.hp = repair ? Math.min(Number(module.maxHp) || 0, hp + amount) : Math.max(0, hp - amount);
     });
@@ -699,7 +738,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (body) body.scrollTop = 0;
   }
 
-  /** Repairs a pool; damage to hull is absorbed by temporary HP first, shield damage only reduces the pool. */
+  /** Repairs a pool; damage to hull is absorbed by temporary HP first, barrier damage only reduces the pool. */
   async _adjustPool(pool, repair) {
     const config = POOLS[pool];
     if (!config) return;
@@ -748,7 +787,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     await this._updateShip(ship => {
       ship.modules ??= [];
-      ship.modules.push({ id: moduleId, ...data, hp: data.maxHp });
+      ship.modules.push({ id: moduleId, ...data, hp: data.maxHp, charges: data.maxCharges });
     });
     return true;
   }
@@ -943,16 +982,16 @@ function healthState(current, max, noneState) {
   return current < max ? "damaged" : "healthy";
 }
 
-/** Hull / shield card data, using the same state vocabulary as modules. */
+/** Hull / barrier card data, using the same state vocabulary as modules. */
 function preparePool(kind, ship) {
-  const { label, icon, ariaLabel, damageTitle, repairTitle, source, fields, states } = POOLS[kind];
+  const { label, icon, ariaLabel, damageTitle, repairTitle, source, fields, states, compact = false } = POOLS[kind];
   const data = ship[source] ?? {};
   const max = Math.max(0, Number(data.max) || 0);
   const value = Math.max(0, Number(data.value) || 0);
   const state = healthState(value, max, "none");
 
   return {
-    key: kind, label, icon, ariaLabel, damageTitle, repairTitle,
+    key: kind, label, icon, ariaLabel, damageTitle, repairTitle, compact,
     value, max, state,
     percent: max > 0 ? Math.min(100, (value / max) * 100) : 0,
     stateLabel: states[state],
@@ -961,19 +1000,38 @@ function preparePool(kind, ship) {
   };
 }
 
-/** A module with a health pool and no health left is destroyed. */
-function isModuleDestroyed(module) {
-  return (Number(module.maxHp) || 0) > 0 && (Number(module.hp) || 0) <= 0;
+/**
+ * Targetable modules have a health pool and Armor Class. Entries saved before this setting existed
+ * keep their old `destructible` value (destructible unless stated otherwise).
+ */
+function isTargetable(module) {
+  return module.targetable ?? module.destructible !== false;
 }
 
-function prepareModule(module) {
-  const max = Math.max(0, Number(module.maxHp) || 0);
+/** A targetable module with a health pool and no health left is destroyed. */
+function isModuleDestroyed(module) {
+  return isTargetable(module) && (Number(module.maxHp) || 0) > 0 && (Number(module.hp) || 0) <= 0;
+}
+
+/** Charges a module can hold (0 when it has none). */
+function getModuleMaxCharges(module) {
+  return Math.max(0, Math.floor(Number(module.maxCharges)) || 0);
+}
+
+/** `shipAc` is the default for modules with no AC of their own. */
+function prepareModule(module, shipAc) {
+  const ownAc = module.armorClass === null || module.armorClass === "" || module.armorClass === undefined ? NaN : Number(module.armorClass);
+  const hasOwnAc = Number.isFinite(ownAc);
+  const targetable = isTargetable(module);
+  const max = targetable ? Math.max(0, Number(module.maxHp) || 0) : 0;
   const hp = Math.max(0, Math.min(max, Number(module.hp) || 0));
   const state = healthState(hp, max, "indestructible");
   const offline = module.enabled === false;
   const destroyed = state === "destroyed";
   const draw = getModuleDraw(module);
   const output = getModuleOutput(module);
+  const maxCharges = getModuleMaxCharges(module);
+  const charges = Math.max(0, Math.min(maxCharges, Number(module.charges) || 0));
 
   // Draw and output share one on/off switch widget.
   const powerChip = (kind, amount, icon, text, activeTitle, destroyedTitle) => amount && {
@@ -987,7 +1045,16 @@ function prepareModule(module) {
 
   return {
     ...module,
+    kind: module.kind === "facility" ? "facility" : "module",
+    targetable,
+    armorClass: hasOwnAc ? ownAc : (Number(shipAc) || 0),
+    acTitle: hasOwnAc ? "Armor Class" : "Armor Class (uses the ship's AC)",
     automated: module.automated === true,
+    description: String(module.description ?? "").trim(),
+    maxCharges,
+    charges,
+    // One pip per charge while that stays readable; larger pools show the count only.
+    chargePips: maxCharges > 0 && maxCharges <= 20 ? Array.from({ length: maxCharges }, (_, index) => index < charges) : [],
     powerDraw: draw,
     powerOutput: output,
     powerChips: [

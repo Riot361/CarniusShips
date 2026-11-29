@@ -378,10 +378,54 @@
 }
 
 .carnius-ship-sheet .pool-card {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem;
   border-left: 0.25rem solid var(--state, #5f9c84);
+}
+
+/* Barrier is rare: one slim row instead of a full card. */
+.carnius-ship-sheet .pool-card.pool-compact {
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  padding: 0.3rem 0.55rem;
+  border-left-width: 0.15rem;
+  opacity: 0.85;
+}
+
+.carnius-ship-sheet .pool-compact .pool-head {
+  grid-column: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+}
+
+.carnius-ship-sheet .pool-compact .pool-bar {
+  grid-column: auto;
+  height: 0.4rem;
+}
+
+.carnius-ship-sheet .pool-compact .pool-fields {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+}
+
+.carnius-ship-sheet .pool-compact .pool-fields label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.carnius-ship-sheet .pool-compact .pool-fields input {
+  width: 3.25rem;
+}
+
+.carnius-ship-sheet .pool-compact .pool-controls {
+  align-items: center;
 }
 
 .carnius-ship-sheet .pool-head,
@@ -763,6 +807,15 @@
     grid-template-columns: 1fr;
   }
 
+  .carnius-ship-sheet .pool-card.pool-compact {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .carnius-ship-sheet .pool-compact .pool-bar {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
   .carnius-ship-sheet .action-card {
     grid-template-columns: 2.375rem minmax(0, 1fr);
   }
@@ -1020,6 +1073,12 @@
   border-color: var(--sheet-violet-soft);
 }
 
+.carnius-ship-sheet .module-ac {
+  color: var(--sheet-lavender);
+  background: rgba(154, 127, 214, 0.14);
+  border-color: var(--sheet-violet-soft);
+}
+
 .carnius-ship-sheet .crew-somatic {
   flex: 1 1 100%;
   --blurb-bg: rgba(154, 127, 214, 0.08);
@@ -1101,6 +1160,56 @@
 .carnius-ship-sheet .module-health-none {
   color: var(--sheet-muted);
   text-align: center;
+}
+
+.carnius-ship-sheet .module-charges,
+.carnius-ship-sheet .module-description {
+  grid-column: 1 / -1;
+}
+
+.carnius-ship-sheet .module-charges {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+}
+
+.carnius-ship-sheet .charge-label {
+  color: var(--sheet-lavender);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.carnius-ship-sheet .charge-pips {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.carnius-ship-sheet .charge-pip {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--sheet-input);
+  border: 0.0625rem solid var(--sheet-gold-dark);
+  border-radius: 50%;
+}
+
+.carnius-ship-sheet .charge-pip.filled {
+  background: var(--sheet-gold);
+}
+
+.carnius-ship-sheet .charge-count {
+  color: var(--sheet-gold);
+}
+
+.carnius-ship-sheet .charge-controls {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
 }
 
 /* ------------------------------------------------------------------ */

@@ -8,6 +8,8 @@
         }
     ],
     "version": "0.1.0",
+    "manifest": "https://raw.githubusercontent.com/riot361/Carnius-Ships/main/Data/modules/carnius-exploration-ships/module.json",
+    "download": "https://github.com/riot361/Carnius-Ships/archive/carnius-exploration-ships.zip",
     "compatibility": {
         "minimum": "13",
         "verified": "13"

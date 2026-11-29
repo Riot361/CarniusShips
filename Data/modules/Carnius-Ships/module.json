@@ -1,0 +1,15 @@
+{
+    "id": "carnius-ships",
+    "title": "Carnius Ships - A Space Exploration Mod",
+    "description": "Carnius Ships is a mod that adds functionality for the space 'Exploration' ships of the Carnius setting.",
+    "authors": [
+        {
+            "name": "Riot361"
+        }
+    ],
+    "version": "1.0.0",
+    "compatibility": {
+        "minimum": "10",
+        "verified": "12"
+    }
+}

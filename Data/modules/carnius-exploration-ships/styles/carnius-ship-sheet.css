@@ -292,6 +292,36 @@
   grid-column: 1 / -1;
 }
 
+.carnius-ship-sheet .defences {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.55rem;
+  border: 0.0625rem solid var(--sheet-rule);
+  border-radius: 0.25rem;
+}
+
+.carnius-ship-sheet .defences legend {
+  padding: 0 0.35rem;
+  color: var(--sheet-red-dark);
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.carnius-ship-sheet .defences .resistances-box {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.carnius-ship-sheet .defences .resistances-box > span {
+  flex: 0 0 9rem;
+}
+
 .carnius-ship-sheet .stat-box > span,
 .carnius-ship-sheet .resistances-box > span,
 .carnius-ship-sheet .pool-fields label > span {
@@ -741,21 +771,16 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Portrait button                                                     */
-/* ------------------------------------------------------------------ */
+/* Portrait: a plain <img> acts as the button, so no button chrome can hide it. */
 
-.carnius-ship-sheet .portrait-button {
-  width: auto;
-  height: auto;
-  padding: 0;
-  line-height: 0;
-  background: transparent;
-  border: 0;
+.carnius-ship-sheet .profile-img.portrait-button {
+  display: block;
+  max-width: none;
+  background: #2d2117;
   cursor: pointer;
 }
 
-.carnius-ship-sheet .portrait-button:hover .profile-img,
-.carnius-ship-sheet .portrait-button:focus-visible .profile-img {
+.carnius-ship-sheet .profile-img.portrait-button:hover {
   border-color: #fff7df;
 }
 

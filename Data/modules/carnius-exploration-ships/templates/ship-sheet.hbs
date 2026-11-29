@@ -1,8 +1,8 @@
 <div class="carnius-ship-sheet">
   <header class="sheet-header">
-    <button type="button" class="portrait-button" data-action="changePortrait" title="Change portrait"><img class="profile-img" src="{{actor.img}}" alt="{{actor.name}}"></button>
+    <img class="profile-img portrait-button" src="{{portrait}}" alt="{{actorName}}" data-action="changePortrait" title="Change portrait">
     <div class="header-fields">
-      <h1><input data-actor-name type="text" value="{{actor.name}}" placeholder="Ship Name"></h1>
+      <h1><input data-actor-name type="text" value="{{actorName}}" placeholder="Ship Name"></h1>
       <div class="ship-subtitle">
         <span>Special Vehicle</span>
         <span class="energy-pool energy-{{energyState}}" role="status">
@@ -66,7 +66,13 @@
           </div>
         </div>
 
-        <label class="resistances-box"><span>Resistances</span><input type="text" data-field="resistances" value="{{ship.resistances}}" placeholder="e.g. fire, necrotic"></label>
+        <fieldset class="defences">
+          <legend>Defences</legend>
+          <label class="resistances-box"><span>Resistances</span><input type="text" data-field="resistances" value="{{ship.resistances}}" placeholder="e.g. fire, necrotic"></label>
+          <label class="resistances-box"><span>Immunities</span><input type="text" data-field="immunities" value="{{ship.immunities}}" placeholder="e.g. poison, psychic"></label>
+          <label class="resistances-box"><span>Vulnerabilities</span><input type="text" data-field="vulnerabilities" value="{{ship.vulnerabilities}}" placeholder="e.g. lightning"></label>
+          <label class="resistances-box"><span>Condition Immunities</span><input type="text" data-field="conditionImmunities" value="{{ship.conditionImmunities}}" placeholder="e.g. charmed, frightened"></label>
+        </fieldset>
       </div>
     </section>
 

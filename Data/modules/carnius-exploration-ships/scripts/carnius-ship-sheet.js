@@ -78,6 +78,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       speed: 0,
       shields: { value: 0, max: 0 },
       resistances: "",
+      immunities: "",
+      vulnerabilities: "",
+      conditionImmunities: "",
       energy: { value: null },
       modules: [],
       crew: [],
@@ -86,6 +89,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       weapons: []
     }, stored, { inplace: false }));
     context.ship = ship;
+    context.actorName = this.actor.name;
+    context.portrait = this.actor.img || "icons/svg/mystery-man.svg";
     context.activePage = this._activePage;
     context.hull = preparePool("hull", ship.hp?.value, ship.hp?.max, ship.hp?.temp);
     context.shields = preparePool("shields", ship.shields?.value, ship.shields?.max);
@@ -275,6 +280,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   _changePortrait() {
+    if (!this.isEditable) return;
     return new foundry.applications.apps.FilePicker.implementation({
       type: "image",
       current: this.actor.img,

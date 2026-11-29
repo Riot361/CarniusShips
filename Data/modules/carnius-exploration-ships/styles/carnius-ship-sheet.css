@@ -2,21 +2,22 @@
    Final D&D sheet layout: responsive, accessible, and scroll-safe
    ================================================================ */
 .carnius-ship-sheet {
-  /* Palette: dark slate surfaces with blue and gold accents, in the style of modern 5e sheets. */
+  /* Palette: deep navy surfaces with soft gold, violet and pink accents. */
   --sheet-ink: #e4e7ec;
   --sheet-muted: #9aa6b8;
-  --sheet-bg: #121821;
-  --sheet-panel: #1a222e;
-  --sheet-raised: #222c3a;
-  --sheet-input: #0f141b;
-  --sheet-rule: #364357;
-  --sheet-gold: #d4ab4f;
-  --sheet-gold-dark: #8c6d27;
-  --sheet-blue: #33639b;
-  --sheet-blue-dark: #1f4166;
-  --sheet-link: #8fbcec;
+  --sheet-bg: #0a0e16;
+  --sheet-panel: #111823;
+  --sheet-raised: #182131;
+  --sheet-input: #070a10;
+  --sheet-rule: #2b3850;
+  --sheet-gold: #c4aa7c;
+  --sheet-gold-dark: #7a6a4c;
+  --sheet-blue: #2b4c7c;
+  --sheet-blue-dark: #142a48;
+  --sheet-link: #8fb0d8;
   --sheet-violet: #6b4fb8;
   --sheet-violet-soft: #9a7fd6;
+  --sheet-lavender: #c9b8f2;
   --sheet-pink: #f0a6d8;
   --sheet-pink-dark: #a94d8c;
   --control-h: 2.5rem;
@@ -76,7 +77,7 @@
   padding: 0.75rem;
   overflow: visible;
   color: #f1f3f6;
-  background: linear-gradient(135deg, var(--sheet-blue-dark), #2c2557 70%, #4a2a62);
+  background: linear-gradient(135deg, var(--sheet-blue-dark), #231c46 70%, #3a2150);
   border: 0.125rem solid #0b0f15;
   border-bottom: 0.125rem solid var(--sheet-gold-dark);
 }
@@ -104,7 +105,7 @@
   color: #f1f3f6;
   background: transparent;
   border: 0;
-  border-bottom: 0.0625rem solid rgba(212, 171, 79, 0.55);
+  border-bottom: 0.0625rem solid rgba(196, 170, 124, 0.55);
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.5rem;
 }
@@ -204,7 +205,7 @@
   min-width: 0;
   margin: 0;
   padding: 0;
-  color: var(--sheet-gold);
+  color: var(--sheet-pink);
   border: 0;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.05rem;
@@ -240,7 +241,7 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.3rem 0.75rem;
-  color: #b9c6d8;
+  color: var(--sheet-lavender);
   background: var(--sheet-raised);
   border: 0.0625rem solid var(--sheet-rule);
   border-bottom: 0;
@@ -252,7 +253,7 @@
 
 .carnius-ship-sheet .sheet-tab:hover {
   color: #f1f3f6;
-  background: #34305a;
+  background: #241f45;
 }
 
 .carnius-ship-sheet .sheet-tab.active {
@@ -266,7 +267,7 @@
 }
 
 .carnius-ship-sheet .sheet-tab.active .tab-warning {
-  color: #ffd27a;
+  color: #f0c58a;
 }
 
 .carnius-ship-sheet .section-heading {
@@ -322,7 +323,7 @@
 
 .carnius-ship-sheet .defences legend {
   padding: 0 0.35rem;
-  color: var(--sheet-gold);
+  color: var(--sheet-pink);
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
   text-transform: uppercase;
@@ -343,7 +344,7 @@
 .carnius-ship-sheet .resistances-box > span,
 .carnius-ship-sheet .pool-fields label > span {
   min-width: 0;
-  color: var(--sheet-gold);
+  color: var(--sheet-lavender);
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
   line-height: 1.15;
@@ -356,19 +357,19 @@
 
 /* One colour per health state, shared by pool cards, module cards and their bars. */
 .carnius-ship-sheet .state-healthy {
-  --state: #4fae7b;
+  --state: #5f9c84;
 }
 
 .carnius-ship-sheet .state-damaged {
-  --state: #d4ab4f;
+  --state: #bd9560;
 }
 
 .carnius-ship-sheet .state-critical {
-  --state: #d9604f;
+  --state: #c0707e;
 }
 
 .carnius-ship-sheet .state-destroyed {
-  --state: #8e2f2f;
+  --state: #7a3044;
 }
 
 .carnius-ship-sheet .state-none,
@@ -380,7 +381,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem;
-  border-left: 0.25rem solid var(--state, #4fae7b);
+  border-left: 0.25rem solid var(--state, #5f9c84);
 }
 
 .carnius-ship-sheet .pool-head,
@@ -408,7 +409,7 @@
 .carnius-ship-sheet .pool-bar-fill,
 .carnius-ship-sheet .module-health-bar {
   height: 100%;
-  background: var(--state, #4fae7b);
+  background: var(--state, #5f9c84);
 }
 
 .carnius-ship-sheet .pool-fields {
@@ -430,7 +431,7 @@
 
 .carnius-ship-sheet .pool-card.state-destroyed,
 .carnius-ship-sheet .module-card.state-destroyed {
-  background: rgba(163, 58, 58, 0.18);
+  background: rgba(192, 112, 126, 0.18);
 }
 
 .carnius-ship-sheet input,
@@ -560,11 +561,11 @@
 }
 
 .carnius-ship-sheet .crew-mode.energy {
-  background: #2a6a63;
+  background: #2a5a58;
 }
 
 .carnius-ship-sheet .crew-mode.somatic {
-  background: #5f4a8a;
+  background: #5f48a0;
 }
 
 .carnius-ship-sheet .icon-button {
@@ -573,7 +574,7 @@
   flex: 0 0 2.375rem;
   display: inline-grid;
   place-items: center;
-  color: var(--sheet-gold);
+  color: var(--sheet-pink);
   background: var(--sheet-panel);
   border: 0.0625rem solid var(--sheet-rule);
   border-radius: 0.25rem;
@@ -581,7 +582,7 @@
 }
 
 .carnius-ship-sheet .icon-button:hover {
-  background: #34305a;
+  background: #241f45;
   border-color: var(--sheet-pink-dark);
 }
 
@@ -814,47 +815,47 @@
 
 .carnius-ship-sheet .status-chip.state-crewed,
 .carnius-ship-sheet .status-chip.state-healthy {
-  color: #9fe0bb;
-  background: rgba(79, 174, 123, 0.16);
-  border-color: #4fae7b;
+  color: #a9d3c2;
+  background: rgba(95, 156, 132, 0.16);
+  border-color: #5f9c84;
 }
 
 .carnius-ship-sheet .status-chip.state-uncrewed,
 .carnius-ship-sheet .status-chip.state-critical {
-  color: #f5a99d;
-  background: rgba(217, 96, 79, 0.16);
-  border-color: #d9604f;
+  color: #e8b1b9;
+  background: rgba(192, 112, 126, 0.16);
+  border-color: #c0707e;
 }
 
 .carnius-ship-sheet .status-chip.state-damaged {
-  color: #f0cf84;
-  background: rgba(212, 171, 79, 0.16);
-  border-color: #d4ab4f;
+  color: #e0c49a;
+  background: rgba(189, 149, 96, 0.16);
+  border-color: #bd9560;
 }
 
 .carnius-ship-sheet .status-chip.state-destroyed {
   color: #fff;
-  background: #8e2f2f;
-  border-color: #5c1c1c;
+  background: #6b2a3b;
+  border-color: #4a1c29;
 }
 
 .carnius-ship-sheet .status-chip.state-automated {
-  color: #9bd0f5;
-  background: rgba(86, 160, 220, 0.16);
-  border-color: #56a0dc;
+  color: #b3cfe8;
+  background: rgba(111, 155, 196, 0.16);
+  border-color: #6f9bc4;
 }
 
 .carnius-ship-sheet .status-chip.state-manual {
-  color: #b9c6d8;
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--sheet-lavender);
+  background: rgba(154, 127, 214, 0.12);
   border-style: dashed;
 }
 
 .carnius-ship-sheet .status-chip.state-indestructible,
 .carnius-ship-sheet .status-chip.state-none {
   color: #b4c0d0;
-  background: rgba(111, 128, 150, 0.18);
-  border-color: #6f8096;
+  background: rgba(124, 138, 160, 0.16);
+  border-color: #7c8aa0;
 }
 
 .carnius-ship-sheet .status-chip.missing-link {
@@ -873,21 +874,21 @@
 
 .carnius-ship-sheet .energy-pool.energy-full,
 .carnius-ship-sheet .energy-generation.has-generation {
-  color: #9fe0bb;
-  background: rgba(79, 174, 123, 0.22);
-  border-color: #4fae7b;
+  color: #a9d3c2;
+  background: rgba(95, 156, 132, 0.22);
+  border-color: #5f9c84;
 }
 
 .carnius-ship-sheet .energy-pool.energy-partial {
-  color: #f0cf84;
-  background: rgba(212, 171, 79, 0.2);
-  border-color: var(--sheet-gold);
+  color: #e0c49a;
+  background: rgba(189, 149, 96, 0.2);
+  border-color: #bd9560;
 }
 
 .carnius-ship-sheet .energy-pool.energy-empty {
-  color: #f5a99d;
-  background: rgba(217, 96, 79, 0.22);
-  border-color: #d9604f;
+  color: #e8b1b9;
+  background: rgba(192, 112, 126, 0.22);
+  border-color: #c0707e;
 }
 
 .carnius-ship-sheet .energy-pool.energy-none {
@@ -912,9 +913,9 @@
 }
 
 .carnius-ship-sheet .energy-drain.has-drain {
-  color: #f5b98a;
-  background: rgba(230, 130, 50, 0.22);
-  border-color: #e68232;
+  color: #e3be9c;
+  background: rgba(192, 138, 94, 0.2);
+  border-color: #c08a5e;
 }
 
 .carnius-ship-sheet .energy-calc {
@@ -931,15 +932,15 @@
 }
 
 .carnius-ship-sheet .status-chip.power-draw.power-on {
-  color: #f0cf84;
-  background: rgba(212, 171, 79, 0.16);
-  border-color: #d4ab4f;
+  color: #e0c49a;
+  background: rgba(189, 149, 96, 0.16);
+  border-color: #bd9560;
 }
 
 .carnius-ship-sheet .status-chip.power-output.power-on {
-  color: #9fe0bb;
-  background: rgba(79, 174, 123, 0.16);
-  border-color: #4fae7b;
+  color: #a9d3c2;
+  background: rgba(95, 156, 132, 0.16);
+  border-color: #5f9c84;
 }
 
 .carnius-ship-sheet .status-chip.power-off {
@@ -979,9 +980,9 @@
 }
 
 .carnius-ship-sheet .crew-row.missing {
-  background: rgba(217, 96, 79, 0.12);
-  border-color: #d9604f;
-  border-left-color: #d9604f;
+  background: rgba(192, 112, 126, 0.12);
+  border-color: #c0707e;
+  border-left-color: #c0707e;
 }
 
 .carnius-ship-sheet .crew-section.drag-over {
@@ -1007,26 +1008,29 @@
 .carnius-ship-sheet .crew-role-chip.role-captain,
 .carnius-ship-sheet .crew-role-chip.role-shipwright,
 .carnius-ship-sheet .crew-role-chip.role-artillerist {
-  color: #f0cf84;
-  background: rgba(212, 171, 79, 0.16);
-  border-color: #d4ab4f;
+  color: var(--sheet-gold);
+  background: rgba(196, 170, 124, 0.14);
+  border-color: var(--sheet-gold-dark);
 }
 
 .carnius-ship-sheet .crew-ability-chip {
   text-transform: uppercase;
+  color: var(--sheet-lavender);
+  background: rgba(154, 127, 214, 0.14);
+  border-color: var(--sheet-violet-soft);
 }
 
 .carnius-ship-sheet .crew-somatic {
   flex: 1 1 100%;
-  --blurb-bg: rgba(150, 120, 210, 0.08);
-  --blurb-rule: rgba(150, 120, 210, 0.4);
-  --blurb-ink: #c9b6ee;
+  --blurb-bg: rgba(154, 127, 214, 0.08);
+  --blurb-rule: rgba(154, 127, 214, 0.4);
+  --blurb-ink: var(--sheet-lavender);
   opacity: 0.8;
 }
 
 .carnius-ship-sheet .crew-somatic.active {
-  --blurb-bg: rgba(150, 120, 210, 0.18);
-  --blurb-rule: #9a7fd6;
+  --blurb-bg: rgba(154, 127, 214, 0.18);
+  --blurb-rule: var(--sheet-violet-soft);
   opacity: 1;
 }
 
@@ -1042,40 +1046,40 @@
 }
 
 .carnius-ship-sheet .action-card.status-ready {
-  border-left-color: #4fae7b;
+  border-left-color: #5f9c84;
 }
 
 .carnius-ship-sheet .action-card.status-automated {
-  border-left-color: #56a0dc;
+  border-left-color: #6f9bc4;
 }
 
 .carnius-ship-sheet .action-card.status-uncrewed {
-  border-left-color: #d9604f;
+  border-left-color: #c0707e;
 }
 
 .carnius-ship-sheet .action-card.status-disabled {
-  border-left-color: #8e2f2f;
+  border-left-color: #7a3044;
   opacity: 0.6;
 }
 
 .carnius-ship-sheet .action-card.status-ready .action-use {
-  background: #2f7a54;
-  border-color: #4fae7b;
+  background: #2f6b58;
+  border-color: #5f9c84;
 }
 
 .carnius-ship-sheet .action-card.status-automated .action-use {
-  background: #2c6a9f;
-  border-color: #56a0dc;
+  background: #2f5a8a;
+  border-color: #6f9bc4;
 }
 
 .carnius-ship-sheet .action-card.status-uncrewed .action-use {
-  background: #a93f33;
-  border-color: #d9604f;
+  background: #8a3c4c;
+  border-color: #c0707e;
 }
 
 .carnius-ship-sheet .action-card.status-disabled .action-use {
-  background: #4a5668;
-  border-color: #5a6779;
+  background: #3a4558;
+  border-color: #4a5668;
   cursor: not-allowed;
 }
 

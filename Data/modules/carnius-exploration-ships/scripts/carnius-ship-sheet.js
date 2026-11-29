@@ -466,7 +466,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const hasRequiredCrew = requiredRole && (ship.crew ?? []).some(member => member.role === requiredRole);
     const linkedModule = action.moduleId ? (ship.modules ?? []).find(module => module.id === action.moduleId) : null;
 
-    if (requiredRole && !hasRequiredCrew && !linkedModule?.automated) {
+    if (requiredRole && !hasRequiredCrew && linkedModule?.automated !== true) {
       const choice = await foundry.applications.api.DialogV2.wait({
         window: { title: `${action.name} — Crew Requirement` },
         content: `<p>No <strong>${CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles[requiredRole]?.label ?? requiredRole}</strong> is assigned.</p><p>Enforce the crew requirement or bypass it for this use?</p>`,
@@ -481,6 +481,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       }
     }
 
+    const specialist = await getSpecialistModifier(ship, requiredRole);
     const actionType = action.actionType === "weapon" ? "attack" : (action.actionType || (action.damage ? "attack" : "utility"));
 
     ship.energy = { value: available - cost };

@@ -1,35 +1,38 @@
-/* Sheet layout and variables */
+/* Traditional Dungeons & Dragons stat-sheet theme */
 .carnius-ship-sheet {
-  --cs-bg: #111827;
-  --cs-panel: #1f2937;
-  --cs-border: #374151;
-  --cs-accent: #38bdf8;
-  --cs-text: #e5e7eb;
+  --cs-bg: #d8c79a;
+  --cs-panel: #efe5c4;
+  --cs-panel-dark: #d3c18e;
+  --cs-border: #5b3a29;
+  --cs-border-light: #9a7a4f;
+  --cs-accent: #7a1f1f;
+  --cs-accent-dark: #4e1717;
+  --cs-text: #2d2117;
+  --cs-muted: #765f46;
 
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
   color: var(--cs-text);
+  background:
+    radial-gradient(circle at 20% 10%, rgba(255, 255, 255, 0.28), transparent 12rem),
+    linear-gradient(135deg, rgba(91, 58, 41, 0.03) 25%, transparent 25%) 0 0 / 1.25rem 1.25rem,
+    var(--cs-bg);
 }
 
 /* Header */
 .carnius-ship-sheet .sheet-header {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 1rem;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  background: linear-gradient(135deg, #172033, #111827);
-  border-bottom: 0.0625rem solid var(--cs-border);
+  padding: 0.65rem 0.85rem;
+  color: #f7edcf;
+  background:
+    linear-gradient(rgba(78, 23, 23, 0.92), rgba(78, 23, 23, 0.92)),
+    repeating-linear-gradient(45deg, transparent 0 0.35rem, rgba(255, 255, 255, 0.04) 0.35rem 0.7rem);
+  border: 0.125rem solid #392018;
+  border-radius: 0.25rem 0.25rem 0 0;
+  box-shadow: inset 0 0 0 0.0625rem #bd9b62;
 }
 
 .carnius-ship-sheet .profile-img {
-  width: 4.5rem;
-  height: 4.5rem;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.5rem;
-  object-fit: cover;
+  border: 0.125rem solid #d8c79a;
+  border-radius: 0.25rem;
+  box-shadow: 0 0.125rem 0.35rem rgba(45, 33, 23, 0.55);
 }
 
 .carnius-ship-sheet .header-fields {
@@ -42,23 +45,18 @@
 }
 
 .carnius-ship-sheet h1 input {
-  width: 100%;
-  font-size: 1.5rem;
-  color: var(--cs-text);
-  background: transparent;
-  border: 0;
-  border-bottom: 0.0625rem solid transparent;
+  color: #fff7df;
+  font-family: Georgia, "Times New Roman", serif;
+  font-variant: small-caps;
+  border-bottom: 0.0625rem solid rgba(216, 199, 154, 0.55);
 }
 
 .carnius-ship-sheet h1 input:focus {
-  border-color: var(--cs-accent);
+  border-color: #f1dd9a;
 }
 
 .carnius-ship-sheet .ship-subtitle {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  color: #9ca3af;
+  color: #d8c79a;
 }
 
 /* Legacy mode controls */
@@ -79,6 +77,9 @@
 
 /* Sheet body and sections */
 .carnius-ship-sheet .sheet-body {
+  background:
+    linear-gradient(rgba(216, 199, 154, 0.92), rgba(216, 199, 154, 0.92)),
+    repeating-linear-gradient(0deg, transparent 0 1.45rem, rgba(91, 58, 41, 0.025) 1.45rem 1.5rem);
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
@@ -91,38 +92,42 @@
 }
 
 .carnius-ship-sheet .sheet-section {
-  margin-bottom: 0.75rem;
-  padding: 0.75rem;
-  background: var(--cs-panel);
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.375rem;
+  position: relative;
+  background:
+    linear-gradient(rgba(239, 229, 196, 0.94), rgba(239, 229, 196, 0.94)),
+    repeating-linear-gradient(90deg, transparent 0 1.5rem, rgba(91, 58, 41, 0.035) 1.5rem 1.55rem);
+  border: 0.125rem solid var(--cs-border);
+  border-radius: 0.125rem;
+  box-shadow:
+    inset 0 0 0 0.1875rem #efe5c4,
+    inset 0 0 0 0.25rem var(--cs-border-light),
+    0 0.125rem 0.25rem rgba(45, 33, 23, 0.18);
+}
+
+.carnius-ship-sheet .sheet-section summary {
+  border-bottom: 0.0625rem solid var(--cs-border-light);
+  padding-bottom: 0.35rem;
 }
 
 .carnius-ship-sheet .sheet-section h2 {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 1.05rem;
-  border: 0;
+  color: var(--cs-accent-dark);
+  font-family: Georgia, "Times New Roman", serif;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.carnius-ship-sheet .section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.carnius-ship-sheet .collapse-icon {
+  color: var(--cs-accent);
 }
 
-.carnius-ship-sheet .section-heading h2 {
-  margin: 0;
-}
-
-.carnius-ship-sheet .section-heading button {
-  border: 0.0625rem solid var(--cs-border);
-  color: white;
-  background: #334155;
-  border-radius: 0.25rem;
-  padding: 0.35rem 0.6rem;
+.carnius-ship-sheet .section-heading button,
+.carnius-ship-sheet .reset-energy {
+  color: #f7edcf;
+  background: var(--cs-accent);
+  border: 0.0625rem solid var(--cs-accent-dark);
+  border-radius: 0.125rem;
+  box-shadow: inset 0 0 0 0.0625rem rgba(255, 255, 255, 0.12);
 }
 
 /* Collapsible sections */
@@ -166,425 +171,162 @@
 }
 
 .carnius-ship-sheet .stats-grid label {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.625rem;
+  margin: 0.15rem;
+  padding: 0.35rem;
+  background: rgba(255, 250, 224, 0.55);
+  border: 0.0625rem solid var(--cs-border-light);
+  border-radius: 0.125rem;
 }
 
 .carnius-ship-sheet .stats-grid label span:first-child {
-  width: 5.9375rem;
-  color: #cbd5e1;
-  font-size: 0.82rem;
+  color: var(--cs-accent-dark);
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.carnius-ship-sheet input,
+.carnius-ship-sheet select {
+  color: var(--cs-text);
+  background: #fffaf0;
+  border: 0.0625rem solid var(--cs-border-light);
+  border-radius: 0.125rem;
 }
 
 .carnius-ship-sheet .stats-grid input {
-  width: 3.625rem;
-  color: white;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.1875rem;
-  padding: 0.35rem;
+  background: transparent;
+  border-color: var(--cs-border);
+  text-align: center;
+  font-weight: 700;
 }
 
 .carnius-ship-sheet .stats-grid .slash {
-  color: #94a3b8;
+  color: var(--cs-border);
 }
 
-.carnius-ship-sheet .stats-grid .wide input {
-  flex: 1;
-  width: auto;
-}
-
-/* Energy pool */
 .carnius-ship-sheet .energy-pool {
-  color: #fbbf24;
-  background: #451a03;
-  border: 0.0625rem solid #92400e;
-  border-radius: 62.4375rem;
-  padding: 0.22rem 0.55rem;
+  color: var(--cs-accent-dark);
+  background: #f1dda3;
+  border: 0.0625rem solid #7a1f1f;
+  border-radius: 0.125rem;
 }
 
-.carnius-ship-sheet .reset-energy {
-  color: white;
-  background: #334155;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.25rem;
-  padding: 0.22rem 0.5rem;
-}
-
-/* Crew summary */
-.carnius-ship-sheet .crew-summary {
-  display: flex;
-  gap: 0.5rem;
-  margin: 0.65rem 0;
-}
-
+/* Crew and module records */
 .carnius-ship-sheet .crew-summary span {
-  padding: 0.2rem 0.5rem;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 62.4375rem;
-  font-size: 0.75rem;
+  color: var(--cs-accent-dark);
+  background: #e7d9ad;
+  border: 0.0625rem solid var(--cs-border-light);
+  border-radius: 0.125rem;
+  font-family: Georgia, "Times New Roman", serif;
 }
 
-.carnius-ship-sheet .role-summary {
-  flex-wrap: wrap;
-}
-
-/* Crew drag and drop */
-.carnius-ship-sheet .crew-section.drag-over {
-  border-color: var(--cs-accent);
-  box-shadow: inset 0 0 0 0.0625rem var(--cs-accent);
-}
-
-.carnius-ship-sheet .crew-drop-zone {
-  margin: 0.55rem 0;
-  padding: 0.55rem;
-  text-align: center;
-  color: #93c5fd;
-  background: #172554;
-  border: 0.0625rem dashed #2563eb;
-  border-radius: 0.3125rem;
-}
-
-/* Crew rows */
-.carnius-ship-sheet .crew-list {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.carnius-ship-sheet .crew-row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.45rem;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.3125rem;
+.carnius-ship-sheet .crew-row,
+.carnius-ship-sheet .module-card,
+.carnius-ship-sheet .action-card {
+  background: rgba(255, 250, 224, 0.72);
+  border: 0.0625rem solid var(--cs-border-light);
+  border-left: 0.25rem solid var(--cs-border);
+  border-radius: 0.125rem;
+  box-shadow: inset 0 0 0 0.0625rem rgba(91, 58, 41, 0.08);
 }
 
 .carnius-ship-sheet .crew-row img,
 .carnius-ship-sheet .crew-placeholder {
-  width: 2.375rem;
-  height: 2.375rem;
-  border-radius: 50%;
+  border: 0.0625rem solid var(--cs-border);
+  border-radius: 0.125rem;
 }
 
-.carnius-ship-sheet .crew-placeholder {
-  display: grid;
-  place-items: center;
-  background: #374151;
+.carnius-ship-sheet .crew-name,
+.carnius-ship-sheet .module-name,
+.carnius-ship-sheet .action-details {
+  color: var(--cs-text);
 }
 
-.carnius-ship-sheet .crew-name {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-
-.carnius-ship-sheet .crew-name small {
-  color: #94a3b8;
-}
-
-.carnius-ship-sheet .crew-row.missing {
-  border-color: #7f1d1d;
+.carnius-ship-sheet .crew-name small,
+.carnius-ship-sheet .module-name small,
+.carnius-ship-sheet .crew-rating,
+.carnius-ship-sheet .crew-rating-value,
+.carnius-ship-sheet .action-details p {
+  color: var(--cs-muted);
 }
 
 .carnius-ship-sheet .linked-name {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 0;
-  color: var(--cs-text);
-  background: transparent;
-  border: 0;
-  text-align: left;
+  color: var(--cs-accent-dark);
+  font-family: Georgia, "Times New Roman", serif;
 }
 
 .carnius-ship-sheet .linked-name:hover strong {
-  color: #7dd3fc;
-  text-decoration: underline;
-}
-
-.carnius-ship-sheet .linked-name small {
-  color: #94a3b8;
-  text-transform: capitalize;
-}
-
-.carnius-ship-sheet .crew-role,
-.carnius-ship-sheet select.crew-role {
-  width: 8.75rem;
-  min-width: 8.75rem;
-  flex: 0 0 8.75rem;
-  box-sizing: border-box;
-  color: white;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.25rem;
-  padding: 0 0.55rem;
-  height: 2.375rem;
-  min-height: 2.375rem;
-  line-height: 2.375rem;
-}
-
-.carnius-ship-sheet .missing-link {
-  color: #f87171;
+  color: var(--cs-accent);
 }
 
 .carnius-ship-sheet .crew-mode {
-  color: white;
-  background: transparent;
-  border: 0;
-  border-radius: 62.4375rem;
-  padding: 0.25rem 0.55rem;
+  color: #fff7df;
+  border: 0.0625rem solid var(--cs-accent-dark);
+  border-radius: 0.125rem;
 }
 
 .carnius-ship-sheet .crew-mode.energy {
-  background: #0369a1;
+  background: #365a54;
 }
 
 .carnius-ship-sheet .crew-mode.somatic {
-  background: #7c3aed;
+  background: #75527a;
 }
 
-/* Specialist role status */
-.carnius-ship-sheet .required-role {
-  padding: 0.22rem 0.5rem;
-  border-radius: 62.4375rem;
-  font-size: 0.78rem;
-}
-
-.carnius-ship-sheet .role-assigned {
-  color: #86efac;
-  background: #14532d;
-  border: 0.0625rem solid #166534;
-}
-
-.carnius-ship-sheet .role-missing {
-  color: #fca5a5;
-  background: #450a0a;
-  border: 0.0625rem solid #7f1d1d;
-}
-
-/* Actions */
-.carnius-ship-sheet .action-list {
-  display: grid;
-  gap: 0.35rem;
-  margin-top: 0.55rem;
-}
-
-.carnius-ship-sheet .action-card {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-height: 3.25rem;
-  padding: 0.45rem;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.3125rem;
-}
-
+/* Actions and modules */
 .carnius-ship-sheet .action-use {
-  width: 2.375rem;
-  height: 2.375rem;
-  color: #7dd3fc;
-  background: #082f49;
-  border: 0.0625rem solid #0ea5e9;
+  color: #fff7df;
+  background: var(--cs-accent);
+  border: 0.125rem solid var(--cs-accent-dark);
   border-radius: 50%;
-}
-
-.carnius-ship-sheet .action-details {
-  flex: 1;
-}
-
-.carnius-ship-sheet .action-details p {
-  margin: 0.15rem 0 0;
-  color: #94a3b8;
-  font-size: 0.78rem;
-}
-
-.carnius-ship-sheet .action-cost {
-  display: inline-block;
-  margin-top: 0.12rem;
-  color: #fbbf24;
+  box-shadow: inset 0 0 0 0.125rem #d8c79a;
 }
 
 .carnius-ship-sheet .action-type-badge,
-.carnius-ship-sheet .action-formula {
-  display: inline-block;
-  margin-top: 0.12rem;
-  margin-right: 0.5rem;
-  color: #cbd5e1;
-  text-transform: capitalize;
-}
-
-/* General controls and empty states */
-.carnius-ship-sheet .icon-button {
-  width: 2rem;
-  height: 2rem;
-  color: #94a3b8;
-  background: transparent;
-  border: 0;
-  border-radius: 0.25rem;
-}
-
-.carnius-ship-sheet .icon-button.remove:hover {
-  color: #f87171;
-}
-
-.carnius-ship-sheet .empty-state {
-  margin: 0.5rem 0 0;
-  padding: 0.6rem;
-  text-align: center;
-  color: #94a3b8;
-  border: 0.0625rem dashed var(--cs-border);
-  border-radius: 0.25rem;
-}
-
-/* Weapon summary */
+.carnius-ship-sheet .action-formula,
+.carnius-ship-sheet .action-cost,
+.carnius-ship-sheet .action-module,
 .carnius-ship-sheet .weapon-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.75rem;
-  margin-top: 0.12rem;
-  color: #cbd5e1;
+  color: var(--cs-accent-dark);
+  font-family: Georgia, "Times New Roman", serif;
 }
 
-.carnius-ship-sheet .weapon-summary span {
-  white-space: nowrap;
+.carnius-ship-sheet .required-role.role-assigned {
+  color: #315d3b;
+  background: #dbe4c2;
+  border: 0.0625rem solid #67815a;
+  border-radius: 0.125rem;
 }
 
-/* Custom rating field */
-.carnius-ship-sheet .crew-rating {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  white-space: nowrap;
-  color: #94a3b8;
-  font-size: 0.78rem;
-}
-
-.carnius-ship-sheet .crew-rating input {
-  width: 4.5rem;
-  height: 2.375rem;
-  box-sizing: border-box;
-  color: white;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.25rem;
-  padding: 0.35rem;
-}
-
-.carnius-ship-sheet .crew-rating-value {
-  max-width: 9rem;
-  color: #94a3b8;
-  font-size: 0.78rem;
-  white-space: normal;
-}
-
-/* Responsive layout */
-@media (max-width: 40.625rem) {
-  .carnius-ship-sheet .stats-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.carnius-ship-sheet .crew-stat {
-  width: 4.25rem;
-  height: 2.375rem;
-  box-sizing: border-box;
-  color: white;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.25rem;
-}
-
-.carnius-ship-sheet .action-card-controls {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.carnius-ship-sheet .icon-button.edit:hover {
-  color: #7dd3fc;
-}
-
-.carnius-ship-sheet .module-actions {
-  margin-top: 0.55rem;
-}
-
-.carnius-ship-sheet .module-list {
-  display: grid;
-  gap: 0.35rem;
-  margin-top: 0.55rem;
-}
-
-.carnius-ship-sheet .module-card {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1fr) 8rem auto auto auto;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem;
-  background: #111827;
-  border: 0.0625rem solid var(--cs-border);
-  border-radius: 0.3125rem;
-}
-
-.carnius-ship-sheet .module-card.destroyed {
-  border-color: #7f1d1d;
-  opacity: 0.75;
-}
-
-.carnius-ship-sheet .module-name {
-  display: flex;
-  flex-direction: column;
-}
-
-.carnius-ship-sheet .module-name small {
-  color: #94a3b8;
+.carnius-ship-sheet .required-role.role-missing {
+  color: #74251f;
+  background: #eccfba;
+  border: 0.0625rem solid #9a5a45;
+  border-radius: 0.125rem;
 }
 
 .carnius-ship-sheet .module-health {
-  height: 0.45rem;
-  overflow: hidden;
-  background: #450a0a;
-  border-radius: 62.4375rem;
+  background: #d0bca0;
+  border: 0.0625rem solid var(--cs-border-light);
+  border-radius: 0.125rem;
 }
 
 .carnius-ship-sheet .module-health-bar {
-  height: 100%;
-  background: #22c55e;
-  transition: width 150ms ease;
+  background: #8a4d30;
 }
 
-.carnius-ship-sheet .module-card.destroyed .module-health-bar {
-  background: #ef4444;
+.carnius-ship-sheet .module-card.destroyed {
+  border-color: #7a1f1f;
+  background: rgba(236, 207, 186, 0.75);
 }
 
-.carnius-ship-sheet .action-module {
-  display: inline-block;
-  margin-top: 0.12rem;
-  margin-right: 0.5rem;
-  color: #93c5fd;
+.carnius-ship-sheet .empty-state {
+  color: var(--cs-muted);
+  background: rgba(255, 250, 224, 0.45);
+  border: 0.0625rem dashed var(--cs-border-light);
+  border-radius: 0.125rem;
 }
 
-.carnius-ship-sheet .action-module.module-missing {
-  color: #f87171;
-}
-
-.carnius-ship-sheet .action-card.module-disabled {
-  opacity: 0.55;
-}
-
-.carnius-ship-sheet .module-automation {
-  margin-top: 0.12rem;
-  font-weight: 600;
-}
-
-.carnius-ship-sheet .module-automation.automated {
-  color: #86efac;
-}
-
-.carnius-ship-sheet .module-automation.manual {
-  color: #fbbf24;
+.carnius-ship-sheet .icon-button {
+  color: var(--cs-accent-dark);
 }

@@ -132,8 +132,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ship[key] = (ship[key] ?? []).map(action => {
         const module = action.moduleId ? modulesById.get(action.moduleId) : null;
         const status = module?.destroyed || module?.offline ? "disabled" : module?.automated ? "automated" : crewed ? "ready" : "uncrewed";
+        const actionType = normalizeActionType(action);
         return {
           ...action,
+          typeLabel: ACTION_TYPE_LABELS[actionType] ?? ACTION_TYPE_LABELS.utility,
+          facts: getActionFacts(action, actionType),
+          description: String(action.description ?? "").trim(),
           moduleName: action.moduleId ? (module?.name || "Unknown Module") : "",
           moduleDestroyed: module?.destroyed ?? false,
           moduleOffline: module?.offline ?? false,
@@ -472,7 +476,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         <div class="form-group"><label>Energy Cost</label><input name="cost" type="number" min="0" value="${esc(existing?.cost ?? 1)}"></div>
         ${extraFields}
         <div class="form-group"><label>Target</label><input name="target" type="text" value="${esc(existing ? existing.target : (targetDefaults[actionType] ?? ""))}"></div>
-        <div class="form-group"><label>Description</label><textarea name="description">${esc(existing?.description)}</textarea></div>
+        <div class="form-group"><label>Description (optional)</label><textarea name="description" rows="3" placeholder="A short blurb shown on the action card">${esc(existing?.description)}</textarea></div>
         <div class="form-group"><label>Required Module</label><select name="moduleId">${moduleOptions}</select></div>`
     });
     if (!form) return null;
@@ -882,6 +886,44 @@ function formatSignedBonus(value) {
 function normalizeActionType(action) {
   if (action.actionType === "weapon") return "attack";
   return action.actionType || (action.damage ? "attack" : "utility");
+}
+
+/** Icons for each type's formula and effect fields, plus the label shown for the effect field. */
+const ACTION_FACT_ICONS = {
+  attack: { formula: ["fa-burst", "Damage"], effect: null },
+  heal: { formula: ["fa-heart-pulse", "Healing"], effect: null },
+  repair: { formula: ["fa-screwdriver-wrench", "Repair"], effect: null },
+  movement: { formula: ["fa-route", "Distance"], effect: ["fa-compass", "Movement type"] },
+  defense: { formula: ["fa-shield-halved", "Defense bonus"], effect: ["fa-hourglass-half", "Duration"] },
+  check: { formula: ["fa-dice-d20", "Check"], effect: ["fa-list-check", "Ability / Skill"] },
+  buff: { formula: ["fa-wand-sparkles", "Effect"], effect: ["fa-hourglass-half", "Duration"] },
+  debuff: { formula: ["fa-wand-sparkles", "Effect"], effect: ["fa-hourglass-half", "Duration"] },
+  resource: { formula: ["fa-coins", "Resource"], effect: ["fa-box", "Resource / Target"] },
+  utility: { formula: ["fa-calculator", "Effect / Roll"], effect: ["fa-tag", "Effect type"] }
+};
+
+/**
+ * Only the values that are set and relevant to the action's type, each shown once.
+ * Attacks combine formula and damage type into one entry; other types show them separately.
+ */
+function getActionFacts(action, actionType) {
+  const formula = String(action.formula || action.damage || "").trim();
+  const effect = String(action.effectType || action.damageType || "").trim();
+  const icons = ACTION_FACT_ICONS[actionType] ?? ACTION_FACT_ICONS.utility;
+  const facts = [];
+  const add = (icon, text, title) => { if (text) facts.push({ icon, text, title }); };
+
+  add("fa-bolt", `${Math.max(0, Number(action.cost) || 0)} Energy`, "Energy cost");
+  if (actionType === "attack") {
+    add("fa-dice-d20", `${formatSignedBonus(action.attackBonus)} to hit`, "Attack bonus");
+    add(icons.formula[0], [formula, effect].filter(Boolean).join(" "), "Damage");
+    add("fa-ruler", String(action.range ?? "").trim(), "Range");
+  } else {
+    add(icons.formula[0], formula, icons.formula[1]);
+    if (icons.effect) add(icons.effect[0], effect, icons.effect[1]);
+  }
+  add("fa-bullseye", String(action.target ?? "").trim(), "Target");
+  return facts;
 }
 
 const MODULE_HEALTH_STATES = {

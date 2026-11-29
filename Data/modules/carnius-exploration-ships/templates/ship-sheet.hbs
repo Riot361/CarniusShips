@@ -174,20 +174,21 @@
                   {{#if (eq action.status "uncrewed")}}<span class="status-chip state-uncrewed"><i class="fas fa-user-slash" aria-hidden="true"></i> Needs {{group.roleLabel}}</span>{{/if}}
                   {{#if (eq action.status "disabled")}}<span class="status-chip state-destroyed"><i class="fas fa-skull" aria-hidden="true"></i> Disabled</span>{{/if}}
                 </div>
-                {{#if action.actionType}}
-                  <small class="action-type-badge"><i class="fas fa-tag"></i> {{action.actionType}}</small>
-                  {{#if action.formula}}<small class="action-formula"><i class="fas fa-calculator"></i> {{action.formula}}</small>{{/if}}
+                <div class="action-facts">
+                  <span class="status-chip action-type-chip" title="Action type"><i class="fas fa-tag" aria-hidden="true"></i> {{action.typeLabel}}</span>
+                  {{#each action.facts as |fact|}}
+                    <span class="status-chip action-fact" title="{{fact.title}}"><i class="fas {{fact.icon}}" aria-hidden="true"></i> {{fact.text}}</span>
+                  {{/each}}
+                  {{#if action.moduleName}}
+                    <span class="status-chip action-module {{#if (or action.moduleDestroyed action.moduleOffline)}}state-destroyed{{/if}}" title="Required module"><i class="fas fa-microchip" aria-hidden="true"></i> {{action.moduleName}}{{#if action.moduleDestroyed}} &mdash; Destroyed{{else if action.moduleOffline}} &mdash; Powered off{{/if}}</span>
+                  {{/if}}
+                </div>
+                {{#if action.description}}
+                  <div class="action-description">
+                    <span><i class="fas fa-scroll" aria-hidden="true"></i> Description</span>
+                    <p>{{action.description}}</p>
+                  </div>
                 {{/if}}
-                {{#if (or (eq action.actionType "attack") action.damage)}}
-                  <small class="weapon-summary">
-                    <span><i class="fas fa-dice-d20"></i> {{action.attackBonus}} Attack</span>
-                    <span><i class="fas fa-burst"></i> {{#if action.formula}}{{action.formula}}{{else}}{{action.damage}}{{/if}} {{#if action.effectType}}{{action.effectType}}{{else}}{{action.damageType}}{{/if}}</span>
-                    {{#if action.range}}<span><i class="fas fa-ruler"></i> {{action.range}}</span>{{/if}}
-                  </small>
-                {{/if}}
-                <small class="action-cost"><i class="fas fa-bolt"></i> {{action.cost}} Energy</small>
-                {{#if action.description}}<p>{{action.description}}</p>{{/if}}
-                {{#if action.moduleName}}<small class="action-module {{#if (or action.moduleDestroyed action.moduleOffline)}}module-missing{{/if}}"><i class="fas fa-microchip"></i> {{action.moduleName}}{{#if action.moduleDestroyed}} — Destroyed{{else if action.moduleOffline}} — Powered off{{/if}}</small>{{/if}}
               </div>
               <div class="action-card-controls">
                 <button type="button" class="icon-button edit" data-action="editAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="Edit Action">

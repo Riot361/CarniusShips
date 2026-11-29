@@ -623,17 +623,48 @@
 
 .carnius-ship-sheet .action-details {
   min-width: 0;
+  display: grid;
+  gap: 0.35rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.carnius-ship-sheet .action-details p,
-.carnius-ship-sheet .weapon-summary,
-.carnius-ship-sheet .action-cost,
-.carnius-ship-sheet .action-type-badge,
-.carnius-ship-sheet .action-formula,
-.carnius-ship-sheet .action-module {
+.carnius-ship-sheet .action-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.35rem;
+}
+
+.carnius-ship-sheet .action-facts .status-chip {
+  white-space: normal;
+}
+
+/* Description: same read-only blurb treatment as the crew Somatic Function. */
+.carnius-ship-sheet .action-description {
+  min-width: 0;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.35rem 0.5rem;
+  background: rgba(129, 104, 74, 0.1);
+  border-left: 0.1875rem solid var(--sheet-rule);
+  border-radius: 0.2rem;
+}
+
+.carnius-ship-sheet .action-description > span {
   color: var(--sheet-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.carnius-ship-sheet .action-description p {
+  margin: 0;
+  font-style: italic;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .carnius-ship-sheet .action-card-controls {

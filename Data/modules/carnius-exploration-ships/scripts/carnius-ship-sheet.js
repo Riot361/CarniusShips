@@ -40,7 +40,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     context.ship.modules = (context.ship.modules ?? []).map(module => {
       const max = Math.max(0, Number(module.maxHp) || 0);
       const value = Math.max(0, Math.min(max, Number(module.hp) || 0));
-      return { ...module, hp: value, maxHp: max, destroyed: max > 0 && value <= 0, healthPercent: max > 0 ? (value / max) * 100 : 100 };
+      return { ...module, automated: module.automated === true, hp: value, maxHp: max, destroyed: max > 0 && value <= 0, healthPercent: max > 0 ? (value / max) * 100 : 100 };
     });
 
     for (const group of ["captainActions", "shipActions", "weapons"] ) {
@@ -186,7 +186,17 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
 
     this.element.querySelectorAll("[data-action]").forEach(button => {
-      button.addEventListener("click", this._onSheetAction.bind(this));
+      if (!button.classList.contains("action-use")) {
+        button.addEventListener("click", this._onSheetAction.bind(this));
+      }
+    });
+
+    this.element.querySelectorAll(".action-use").forEach(button => {
+      button.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        this._useAction(button.dataset.group, button.dataset.actionId);
+      });
     });
 
     this.element.querySelectorAll("[data-crew-role]").forEach(input => {
@@ -429,19 +439,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   async _useAction(group, id) {
     const ship = foundry.utils.deepClone(this.actor.getFlag("carnius-exploration-ships", "ship") ?? {});
-    const requiredRoles = {
-      captainActions: ["captain", "Captain"],
-      shipActions: ["shipwright", "Shipwright"],
-      weapons: ["artillerist", "Artillerist"]
-    };
-    const [requiredRole, requiredLabel] = requiredRoles[group] ?? [null, null];
-
-    if (requiredRole && !(ship.crew ?? []).some(member => member.role === requiredRole)) {
-      return ui.notifications.warn(`Assign a ${requiredLabel} to use this category.`);
-    }
-
     const action = (ship[group] ?? []).find(entry => entry.id === id);
-    if (!action) return;
+    if (!action) return ui.notifications.warn("This action could not be found.");
 
     if (action.moduleId) {
       const requiredModule = (ship.modules ?? []).find(module => module.id === action.moduleId);
@@ -451,61 +450,63 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
 
     const cost = Math.max(0, Number(action.cost) || 0);
-    const available = Number(ship.energy?.value ?? 0);
+    const available = ship.energy?.value == null
+      ? (ship.crew ?? []).filter(member => member.mode === "energy").reduce((total, member) => total + getCrewEnergyContribution(member.rating), 0)
+      : Number(ship.energy.value);
     if (cost > available) {
       return ui.notifications.warn(`${action.name} requires ${cost} Energy; the ship has ${available}.`);
     }
 
-    ship.energy = { value: available - cost };
-    await this.actor.setFlag("carnius-exploration-ships", "ship", ship);
+    const roleByGroup = {
+      captainActions: "captain",
+      shipActions: "shipwright",
+      weapons: "artillerist"
+    };
+    const requiredRole = roleByGroup[group];
+    const hasRequiredCrew = requiredRole && (ship.crew ?? []).some(member => member.role === requiredRole);
+    const linkedModule = action.moduleId ? (ship.modules ?? []).find(module => module.id === action.moduleId) : null;
 
-    if (group === "weapons" && (action.actionType === "attack" || action.damage)) {
-      const specialistRole = "artillerist";
-      const specialist = await getSpecialistModifier(ship, specialistRole);
-      const attackBonus = (Number(action.attackBonus) || 0) + specialist.modifier;
-      const signedBonus = formatSignedBonus(attackBonus);
-      const attackRoll = await new Roll(`1d20${signedBonus}`).evaluate();
-      const damageFormula = action.formula || action.damage || "0";
-      const damageType = action.effectType || action.damageType || "";
-      const damageRoll = await new Roll(damageFormula).evaluate();
-      await ChatMessage.create({
-        speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-        flavor: `${action.name}${action.range ? ` — Range ${foundry.utils.escapeHTML(action.range)}` : ""}${specialist.member ? ` — ${specialist.member.ability?.toUpperCase()} ${formatSignedBonus(specialist.modifier)}` : ""}`,
-        content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Attack:</strong> ${attackRoll.total}</p><p><strong>Damage:</strong> ${damageRoll.total}${damageType ? ` ${foundry.utils.escapeHTML(damageType)}` : ""}</p><p><strong>Energy:</strong> ${cost}</p></div>`,
-        rolls: [attackRoll, damageRoll]
-      });
-      return;
+    if (requiredRole && !hasRequiredCrew && !linkedModule?.automated) {
+      const choice = await foundry.applications.api.DialogV2.wait({
+        window: { title: `${action.name} — Crew Requirement` },
+        content: `<p>No <strong>${CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles[requiredRole]?.label ?? requiredRole}</strong> is assigned.</p><p>Enforce the crew requirement or bypass it for this use?</p>`,
+        buttons: [
+          { action: "cancel", label: "Enforce — Cancel", icon: "fas fa-ban", default: true },
+          { action: "bypass", label: "Use with Bypass", icon: "fas fa-forward" }
+        ]
+      }).catch(() => "cancel");
+
+      if (choice !== "bypass") {
+        return ui.notifications.warn("Action blocked: assign the required crew role or enable module automation.");
+      }
     }
 
     const actionType = action.actionType === "weapon" ? "attack" : (action.actionType || (action.damage ? "attack" : "utility"));
-    const typeLabels = {
-      attack: "Attack", heal: "Healing", movement: "Movement", repair: "Repair",
-      defense: "Defense", check: "Ability Check", buff: "Buff", debuff: "Debuff",
-      resource: "Resource", utility: "Utility"
-    };
+
+    ship.energy = { value: available - cost };
+    await this.actor.setFlag("carnius-exploration-ships", "ship", ship);
 
     let roll = null;
+    let extraRolls = [];
     let resultDetails = "";
-    if (actionType === "attack" || actionType === "check") {
-      const specialistRole = requiredRole;
-      const specialist = await getSpecialistModifier(ship, specialistRole);
 
-      if (actionType === "attack") {
-        const attackBonus = (Number(action.attackBonus) || 0) + specialist.modifier;
-        const signedBonus = formatSignedBonus(attackBonus);
-        const attackRoll = await new Roll(`1d20${signedBonus}`).evaluate();
-        const damageRoll = await new Roll(action.formula || "0").evaluate();
-        roll = damageRoll;
-        resultDetails = `<p><strong>Attack:</strong> ${attackRoll.total} <small>(1d20 ${signedBonus})</small></p><p><strong>Effect:</strong> ${damageRoll.total}${action.effectType ? ` ${foundry.utils.escapeHTML(action.effectType)}` : ""}</p>`;
-      } else {
-        const checkBonus = specialist.modifier;
-        const signedBonus = formatSignedBonus(checkBonus);
-        roll = await new Roll(`1d20${signedBonus}`).evaluate();
-        resultDetails = `<p><strong>Check:</strong> ${roll.total} <small>(1d20 ${signedBonus})</small></p>`;
-      }
+    if (actionType === "attack") {
+      const attackBonus = (Number(action.attackBonus) || 0) + specialist.modifier;
+      const signedBonus = formatSignedBonus(attackBonus);
+      const attackRoll = await foundry.dice.Roll.create(`1d20${signedBonus}`).evaluate();
+      const damageFormula = action.formula || action.damage || "0";
+      const damageRoll = await foundry.dice.Roll.create(damageFormula).evaluate();
+      roll = attackRoll;
+      extraRolls = [damageRoll];
+      const damageType = action.effectType || action.damageType || "";
+      resultDetails = `<p><strong>Attack:</strong> ${attackRoll.total} <small>(1d20 ${signedBonus})</small></p><p><strong>Damage:</strong> ${damageRoll.total}${damageType ? ` ${foundry.utils.escapeHTML(damageType)}` : ""}</p>`;
+    } else if (actionType === "check") {
+      const signedBonus = formatSignedBonus(specialist.modifier);
+      roll = await foundry.dice.Roll.create(`1d20${signedBonus}`).evaluate();
+      resultDetails = `<p><strong>Check:</strong> ${roll.total} <small>(1d20 ${signedBonus})</small></p>`;
     } else if (action.formula) {
       try {
-        roll = await new Roll(action.formula).evaluate();
+        roll = await foundry.dice.Roll.create(action.formula).evaluate();
         resultDetails = `<p><strong>Roll / Result:</strong> ${roll.total} <small>(${foundry.utils.escapeHTML(action.formula)})</small></p>`;
       } catch (error) {
         resultDetails = `<p><strong>Configuration:</strong> ${foundry.utils.escapeHTML(action.formula)}</p>`;
@@ -514,9 +515,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-      flavor: `${typeLabels[actionType]} Action`,
-      content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Type:</strong> ${typeLabels[actionType]}</p>${action.target ? `<p><strong>Target:</strong> ${foundry.utils.escapeHTML(action.target)}</p>` : ""}${action.effectType ? `<p><strong>Effect:</strong> ${foundry.utils.escapeHTML(action.effectType)}</p>` : ""}${resultDetails}<p><strong>Energy:</strong> ${cost}</p>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`,
-      rolls: roll ? [roll] : []
+      flavor: `${action.name}${specialist.member ? ` — ${specialist.member.ability?.toUpperCase()} ${formatSignedBonus(specialist.modifier)}` : ""}`,
+      content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3>${action.target ? `<p><strong>Target:</strong> ${foundry.utils.escapeHTML(action.target)}</p>` : ""}${resultDetails}<p><strong>Energy:</strong> ${cost}</p>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`,
+      rolls: roll ? [roll, ...extraRolls] : extraRolls
     });
   }
 
@@ -585,12 +586,14 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         <div class="form-group"><label>Module Name</label><input name="name" type="text" value="${foundry.utils.escapeHTML(existing?.name || "")}" placeholder="Engines"></div>
         <div class="form-group"><label>Destructible Module</label><select name="destructible"><option value="true" ${existing?.destructible !== false ? "selected" : ""}>Yes</option><option value="false" ${existing?.destructible === false ? "selected" : ""}>No</option></select></div>
         <div class="form-group"><label>Maximum Health</label><input name="maxHp" type="number" min="0" value="${existing?.maxHp ?? 10}"></div>
+        <div class="form-group"><label>Automated</label><select name="automated"><option value="false" ${existing?.automated === true ? "" : "selected"}>No</option><option value="true" ${existing?.automated === true ? "selected" : ""}>Yes</option></select></div>
       </form>`,
       label: existing ? "Save Module" : "Create Module",
       callback: html => ({
         name: html[0].querySelector("[name='name']").value.trim(),
         destructible: html[0].querySelector("[name='destructible']").value === "true",
-        maxHp: Math.max(0, Number(html[0].querySelector("[name='maxHp']").value) || 0)
+        maxHp: Math.max(0, Number(html[0].querySelector("[name='maxHp']").value) || 0),
+        automated: html[0].querySelector("[name='automated']")?.value === "true",
       })
     });
 
@@ -605,9 +608,10 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           module.destructible = result.destructible;
           module.maxHp = result.destructible ? result.maxHp : 0;
           module.hp = result.destructible ? Math.min(module.hp ?? result.maxHp, module.maxHp) : result.maxHp;
+          module.automated = result.automated;
         }
       } else {
-        ship.modules.push({ id: foundry.utils.randomID(), name: result.name, destructible: result.destructible, maxHp: result.destructible ? result.maxHp : 0, hp: result.destructible ? result.maxHp : 0 });
+        ship.modules.push({ id: foundry.utils.randomID(), name: result.name, destructible: result.destructible, maxHp: result.destructible ? result.maxHp : 0, hp: result.destructible ? result.maxHp : 0, automated: result.automated });
       }
     });
   }
@@ -662,11 +666,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   async _createLinkedModule(moduleId) {
     const result = await Dialog.prompt({
       title: "Create Custom Module",
-      content: `<form><div class="form-group"><label>Module Name</label><input name="name" type="text" placeholder="Engines"></div><div class="form-group"><label>Destructible</label><select name="destructible"><option value="true">Yes</option><option value="false">No</option></select></div><div class="form-group"><label>Maximum Health</label><input name="maxHp" type="number" min="0" value="10"></div></form>`,
+      content: `<form><div class="form-group"><label>Module Name</label><input name="name" type="text" placeholder="Engines"></div><div class="form-group"><label>Destructible</label><select name="destructible"><option value="true">Yes</option><option value="false">No</option></select></div><div class="form-group"><label>Maximum Health</label><input name="maxHp" type="number" min="0" value="10"></div><div class="form-group"><label>Automated</label><select name="automated"><option value="false">No</option><option value="true">Yes</option></select></div></form>`,
       label: "Create Module",
       callback: html => ({
         name: html[0].querySelector("[name='name']").value.trim(),
         destructible: html[0].querySelector("[name='destructible']").value === "true",
+        automated: html[0].querySelector("[name='automated']").value === "true",
         maxHp: Math.max(0, Number(html[0].querySelector("[name='maxHp']").value) || 0)
       })
     });
@@ -675,7 +680,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     await this._updateShip(ship => {
       ship.modules ??= [];
-      ship.modules.push({ id: moduleId, name: result.name, destructible: result.destructible, maxHp: result.destructible ? result.maxHp : 0, hp: result.destructible ? result.maxHp : 0 });
+      ship.modules.push({ id: moduleId, name: result.name, destructible: result.destructible, automated: result.automated, maxHp: result.destructible ? result.maxHp : 0, hp: result.destructible ? result.maxHp : 0 });
     });
     return true;
   }

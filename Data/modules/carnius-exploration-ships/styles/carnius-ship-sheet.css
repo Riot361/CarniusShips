@@ -575,3 +575,16 @@
 .carnius-ship-sheet .action-card.module-disabled {
   opacity: 0.55;
 }
+
+.carnius-ship-sheet .module-automation {
+  margin-top: 0.12rem;
+  font-weight: 600;
+}
+
+.carnius-ship-sheet .module-automation.automated {
+  color: #86efac;
+}
+
+.carnius-ship-sheet .module-automation.manual {
+  color: #fbbf24;
+}

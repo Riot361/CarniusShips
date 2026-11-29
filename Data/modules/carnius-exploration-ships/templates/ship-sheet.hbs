@@ -159,7 +159,7 @@
       <div class="module-list">
         {{#each ship.modules as |module|}}
           <article class="module-card {{#if module.destroyed}}destroyed{{/if}}">
-            <div class="module-name"><strong>{{module.name}}</strong>{{#if module.destructible}}<small>{{module.hp}} / {{module.maxHp}} HP</small>{{else}}<small>Indestructible</small>{{/if}}</div>
+            <div class="module-name"><strong>{{module.name}}</strong>{{#if module.destructible}}<small>{{module.hp}} / {{module.maxHp}} HP</small>{{else}}<small>Indestructible</small>{{/if}}<small class="module-automation {{#if module.automated}}automated{{else}}manual{{/if}}">{{#if module.automated}}Automated{{else}}Manual{{/if}}</small></div>
             {{#if module.destructible}}
               <div class="module-health"><div class="module-health-bar" style="width: {{module.healthPercent}}%"></div></div>
               <button type="button" class="icon-button" data-action="damageModule" data-module-id="{{module.id}}" title="Damage Module"><i class="fas fa-heart-crack"></i></button>

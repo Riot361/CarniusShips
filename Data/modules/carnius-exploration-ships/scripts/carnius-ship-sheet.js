@@ -28,7 +28,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       speed: 0,
       shields: { value: 0, max: 0 },
       resistances: "",
-      crewMode: "energy",
+      energy: { value: null },
       crew: [],
       captainActions: [],
       shipActions: [],
@@ -45,6 +45,11 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     context.energyCrewCount = context.ship.crew.filter(crew => crew.mode === "energy").length;
     context.somaticCrewCount = context.ship.crew.filter(crew => crew.mode === "somatic").length;
+    context.energyMax = context.energyCrewCount;
+    const storedEnergy = context.ship.energy?.value;
+    const energyValue = storedEnergy == null ? context.energyMax : Math.max(0, Math.min(Number(storedEnergy), context.energyMax));
+    context.ship.energy = { value: energyValue };
+
     return context;
   }
 
@@ -163,6 +168,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (action === "removeCrew") return this._removeCrew(button.dataset.crewId);
     if (action === "openCrew") return this._openCrew(button.dataset.crewId);
     if (action === "setCrewMode") return this._toggleCrewMode(button.dataset.crewId);
+    if (action === "resetEnergy") return this._resetEnergy();
     if (action === "addAction") return this._addAction(button.dataset.group);
     if (action === "removeAction") return this._removeAction(button.dataset.group, button.dataset.actionId);
     if (action === "useAction") return this._useAction(button.dataset.group, button.dataset.actionId);
@@ -220,28 +226,40 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _toggleCrewMode(id) {
+    if (!id) return;
     await this._updateShip(ship => {
-      if (id) {
-        const member = (ship.crew ?? []).find(entry => entry.id === id);
-        if (member) member.mode = member.mode === "energy" ? "somatic" : "energy";
-      } else {
-        ship.crewMode = ship.crewMode === "energy" ? "somatic" : "energy";
-      }
+      const member = (ship.crew ?? []).find(entry => entry.id === id);
+      if (member) member.mode = member.mode === "energy" ? "somatic" : "energy";
+    });
+  }
+
+  async _resetEnergy() {
+    await this._updateShip(ship => {
+      const energyMax = (ship.crew ?? []).filter(member => member.mode === "energy").length;
+      ship.energy = { value: energyMax };
     });
   }
 
   async _addAction(group) {
     const result = await Dialog.prompt({
       title: `Add ${group === "weapons" ? "Weapon" : "Action"}`,
-      content: `<form><div class="form-group"><label>Name</label><input name="name" type="text"></div><div class="form-group"><label>Description</label><textarea name="description"></textarea></div></form>`,
+      content: `<form>
+        <div class="form-group"><label>Name</label><input name="name" type="text"></div>
+        <div class="form-group"><label>Energy Cost</label><input name="cost" type="number" min="0" value="1"></div>
+        <div class="form-group"><label>Description</label><textarea name="description"></textarea></div>
+      </form>`,
       label: "Add",
-      callback: html => ({ name: html[0].querySelector("[name='name']").value.trim(), description: html[0].querySelector("[name='description']").value.trim() })
+      callback: html => ({
+        name: html[0].querySelector("[name='name']").value.trim(),
+        cost: Math.max(0, Number(html[0].querySelector("[name='cost']").value) || 0),
+        description: html[0].querySelector("[name='description']").value.trim()
+      })
     });
     if (!result?.name) return;
 
     await this._updateShip(ship => {
       ship[group] ??= [];
-      ship[group].push({ id: foundry.utils.randomID(), name: result.name, description: result.description });
+      ship[group].push({ id: foundry.utils.randomID(), name: result.name, cost: result.cost, description: result.description });
     });
   }
 
@@ -250,13 +268,22 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _useAction(group, id) {
-    const ship = this.actor.getFlag("carnius-exploration-ships", "ship") ?? {};
+    const ship = foundry.utils.deepClone(this.actor.getFlag("carnius-exploration-ships", "ship") ?? {});
     const action = (ship[group] ?? []).find(entry => entry.id === id);
     if (!action) return;
 
+    const cost = Math.max(0, Number(action.cost) || 0);
+    const available = Number(ship.energy?.value ?? 0);
+    if (cost > available) {
+      return ui.notifications.warn(`${action.name} requires ${cost} Energy; the ship has ${available}.`);
+    }
+
+    ship.energy = { value: available - cost };
+    await this.actor.setFlag("carnius-exploration-ships", "ship", ship);
+
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-      content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`
+      content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Energy:</strong> ${cost}</p>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`
     });
   }
 
@@ -276,20 +303,20 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (member) member.role = role;
     });
   }
+
+  get template() {
+    return "modules/carnius-exploration-ships/templates/ship-sheet.hbs";
+  }
+
+  get isEditable() {
+    return this.actor.isOwner;
+  }
+
+  getData(options) {
+    const data = super.getData(options);
+    data.config = CONFIG["carnius-exploration-ships"];
+    return data;
+  }
 }
 
-Hooks.once("init", () => {
-  foundry.applications.apps.DocumentSheetConfig.registerSheet(
-    foundry.documents.Actor,
-    "carnius-exploration-ships",
-    CarniusShipSheet,
-    {
-      label: "Carnius Special Vehicle",
-      types: ["vehicle"]
-    }
-  );
-
-  foundry.applications.handlebars.loadTemplates([
-    "modules/carnius-exploration-ships/templates/ship-sheet.hbs"
-  ]);
-});
+export default CarniusShipSheet;

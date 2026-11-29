@@ -5,19 +5,18 @@
       <h1><input name="name" type="text" value="{{actor.name}}" placeholder="Ship Name"></h1>
       <div class="ship-subtitle">
         <span>Special Vehicle</span>
-        <span class="crew-mode-label">Crew Mode:</span>
-        <button type="button" class="mode-toggle {{#if (eq ship.crewMode "energy")}}active-energy{{else}}active-somatic{{/if}}"
-          data-action="setCrewMode"
-          data-mode="{{#if (eq ship.crewMode "energy")}}somatic{{else}}energy{{/if}}">
-          {{#if (eq ship.crewMode "energy")}}Energy{{else}}Somatic{{/if}}
-        </button>
+        <span class="energy-pool"><i class="fas fa-bolt"></i> Energy <strong>{{ship.energy.value}}</strong> / {{energyMax}}</span>
+        <button type="button" class="reset-energy" data-action="resetEnergy" title="Reset energy for a new turn"><i class="fas fa-rotate"></i> Reset Turn</button>
       </div>
     </div>
   </header>
 
   <div class="sheet-body">
-    <section class="stats-section sheet-section">
-      <h2><i class="fas fa-heart-pulse"></i> Stats</h2>
+    <details class="stats-section sheet-section" open>
+      <summary>
+        <h2><i class="fas fa-heart-pulse"></i> Stats</h2>
+        <i class="fas fa-chevron-down collapse-icon"></i>
+      </summary>
       <div class="stats-grid">
         <label><span>Armor Class</span><input type="number" data-field="armorClass" value="{{ship.armorClass}}"></label>
         <label><span>HP</span><input type="number" data-field="hp.value" value="{{ship.hp.value}}"><span class="slash">/</span><input type="number" data-field="hp.max" value="{{ship.hp.max}}"></label>
@@ -26,11 +25,15 @@
         <label><span>Shields</span><input type="number" data-field="shields.value" value="{{ship.shields.value}}"><span class="slash">/</span><input type="number" data-field="shields.max" value="{{ship.shields.max}}"></label>
         <label class="wide"><span>Resistances</span><input type="text" data-field="resistances" value="{{ship.resistances}}"></label>
       </div>
-    </section>
+    </details>
 
-    <section class="crew-section sheet-section">
-      <div class="section-heading">
+    <details class="crew-section sheet-section" open>
+      <summary>
         <h2><i class="fas fa-users"></i> Crew</h2>
+        <i class="fas fa-chevron-down collapse-icon"></i>
+      </summary>
+      <div class="section-heading crew-actions">
+        <span></span>
         <button type="button" data-action="addCrew"><i class="fas fa-plus"></i> Add Crew</button>
       </div>
       <div class="crew-summary">
@@ -38,7 +41,6 @@
         <span>{{energyCrewCount}} Energy</span>
         <span>{{somaticCrewCount}} Somatic</span>
       </div>
-      <div class="crew-drop-zone"><i class="fas fa-arrow-down"></i> Drag an Actor here to assign crew</div>
       <div class="crew-list">
         {{#each ship.crew as |member|}}
           <div class="crew-row {{#if member.missing}}missing{{/if}}">
@@ -66,12 +68,16 @@
           <p class="empty-state">No crew assigned.</p>
         {{/each}}
       </div>
-    </section>
+    </details>
 
     {{#each actionGroups as |group|}}
-      <section class="action-section sheet-section">
-        <div class="section-heading">
+      <details class="action-section sheet-section" open>
+        <summary>
           <h2><i class="fas {{group.icon}}"></i> {{group.title}}</h2>
+          <i class="fas fa-chevron-down collapse-icon"></i>
+        </summary>
+        <div class="section-heading action-heading">
+          <span></span>
           <button type="button" data-action="addAction" data-group="{{group.key}}"><i class="fas fa-plus"></i> Add</button>
         </div>
         <div class="action-list">
@@ -82,6 +88,7 @@
               </button>
               <div class="action-details">
                 <strong>{{action.name}}</strong>
+                <small class="action-cost"><i class="fas fa-bolt"></i> {{action.cost}} Energy</small>
                 {{#if action.description}}<p>{{action.description}}</p>{{/if}}
               </div>
               <button type="button" class="icon-button remove" data-action="removeAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="Remove Action">
@@ -92,7 +99,7 @@
             <p class="empty-state">No {{group.title}} configured.</p>
           {{/each}}
         </div>
-      </section>
+      </details>
     {{/each}}
   </div>
 </div>

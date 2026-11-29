@@ -29,6 +29,9 @@
 .carnius-ship-sheet .linked-name small { color:#94a3b8; text-transform:capitalize; }
 .carnius-ship-sheet .crew-role { width:120px; color:white; background:#111827; border:1px solid var(--cs-border); border-radius:4px; padding:.35rem; }
 .carnius-ship-sheet .missing-link { color:#f87171; }
+.carnius-ship-sheet .required-role { padding:.22rem .5rem; border-radius:999px; font-size:.78rem; }
+.carnius-ship-sheet .role-assigned { color:#86efac; background:#14532d; border:1px solid #166534; }
+.carnius-ship-sheet .role-missing { color:#fca5a5; background:#450a0a; border:1px solid #7f1d1d; }
 @media (max-width:650px) { .carnius-ship-sheet .stats-grid { grid-template-columns:1fr 1fr; } }
 .carnius-ship-sheet .sheet-section summary { display:flex; align-items:center; justify-content:space-between; gap:.75rem; min-height:28px; cursor:pointer; list-style:none; }
 .carnius-ship-sheet .sheet-section summary::-webkit-details-marker { display:none; }
@@ -39,3 +42,5 @@
 .carnius-ship-sheet .energy-pool { color:#fbbf24; border:1px solid #92400e; background:#451a03; border-radius:999px; padding:.22rem .55rem; }
 .carnius-ship-sheet .reset-energy { border:1px solid var(--cs-border); background:#334155; color:white; border-radius:4px; padding:.22rem .5rem; }
 .carnius-ship-sheet .action-cost { display:inline-block; margin-top:.12rem; color:#fbbf24; }
+.carnius-ship-sheet .role-summary { flex-wrap:wrap; }
+.carnius-ship-sheet select.crew-role { width:110px; color:white; background:#111827; border:1px solid var(--cs-border); border-radius:4px; padding:.35rem; }

@@ -38,9 +38,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     context.ship = await this._prepareCrewLinks(rawShip);
 
     context.actionGroups = {
-      captainActions: { key: "captainActions", title: "Captain Actions", icon: "fa-anchor" },
-      shipActions: { key: "shipActions", title: "Ship Actions", icon: "fa-gears" },
-      weapons: { key: "weapons", title: "Weapons", icon: "fa-crosshairs" }
+      captainActions: { key: "captainActions", title: "Captain Actions", icon: "fa-anchor", role: "captain", roleLabel: "Captain", roleAssigned: context.ship.crew.some(member => member.role === "captain") },
+      shipActions: { key: "shipActions", title: "Ship Actions", icon: "fa-gears", role: "shipwright", roleLabel: "Shipwright", roleAssigned: context.ship.crew.some(member => member.role === "shipwright") },
+      weapons: { key: "weapons", title: "Weapons", icon: "fa-crosshairs", role: "artillerist", roleLabel: "Artillerist", roleAssigned: context.ship.crew.some(member => member.role === "artillerist") }
     };
 
     context.energyCrewCount = context.ship.crew.filter(crew => crew.mode === "energy").length;
@@ -50,16 +50,25 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const energyValue = storedEnergy == null ? context.energyMax : Math.max(0, Math.min(Number(storedEnergy), context.energyMax));
     context.ship.energy = { value: energyValue };
 
+    context.crewRoles = CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles;
+    context.crewCounts = Object.fromEntries(Object.keys(context.crewRoles).map(role => {
+      return [role, context.ship.crew.filter(member => member.role === role).length];
+    }));
+
     return context;
   }
 
   async _prepareCrewLinks(ship) {
     const crew = await Promise.all((ship.crew ?? []).map(async member => {
-      if (!member.actorUuid) return { ...member, linked: false };
-      const actor = await fromUuid(member.actorUuid);
-      if (!actor) return { ...member, linked: true, missing: true };
-      return {
+      const normalizedMember = {
         ...member,
+        role: ["crew", "captain", "shipwright", "artillerist"].includes(member.role) ? member.role : "crew"
+      };
+      if (!normalizedMember.actorUuid) return { ...normalizedMember, linked: false };
+      const actor = await fromUuid(normalizedMember.actorUuid);
+      if (!actor) return { ...normalizedMember, linked: true, missing: true };
+      return {
+        ...normalizedMember,
         name: actor.name,
         img: actor.img,
         linked: true,
@@ -108,7 +117,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         actorUuid: actor.uuid,
         name: actor.name,
         img: actor.img,
-        role: "",
+        role: "crew",
         mode: "energy",
         linked: true
       });
@@ -188,7 +197,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           ${game.actors.map(actor => `<option value="${actor.uuid}">${foundry.utils.escapeHTML(actor.name)}</option>`).join("")}
         </select></div>
         <div class="form-group"><label>Name</label><input name="name" type="text"></div>
-        <div class="form-group"><label>Role</label><input name="role" type="text"></div>
+        <div class="form-group"><label>Role</label><select name="role"><option value="crew">Crew</option><option value="captain">Captain</option><option value="shipwright">Shipwright</option><option value="artillerist">Artillerist</option></select></div>
         <div class="form-group"><label>Mode</label><select name="mode"><option value="energy">Energy</option><option value="somatic">Somatic</option></select></div>
       </form>`;
 
@@ -201,7 +210,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         return {
           actorUuid: root.querySelector("[name='actorUuid']").value,
           name: root.querySelector("[name='name']").value.trim(),
-          role: root.querySelector("[name='role']").value.trim(),
+          role: root.querySelector("[name='role']").value,
           mode: root.querySelector("[name='mode']").value
         };
       }
@@ -217,6 +226,11 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
     await this._updateShip(ship => {
       ship.crew ??= [];
+      if (member.role !== "crew") {
+        for (const other of ship.crew) {
+          if (other.role === member.role) other.role = "crew";
+        }
+      }
       ship.crew.push({ id: foundry.utils.randomID(), name: member.name, role: member.role, mode: member.mode, img: member.img ?? "", actorUuid: member.actorUuid ?? "" });
     });
   }
@@ -269,6 +283,17 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   async _useAction(group, id) {
     const ship = foundry.utils.deepClone(this.actor.getFlag("carnius-exploration-ships", "ship") ?? {});
+    const requiredRoles = {
+      captainActions: ["captain", "Captain"],
+      shipActions: ["shipwright", "Shipwright"],
+      weapons: ["artillerist", "Artillerist"]
+    };
+    const [requiredRole, requiredLabel] = requiredRoles[group] ?? [null, null];
+
+    if (requiredRole && !(ship.crew ?? []).some(member => member.role === requiredRole)) {
+      return ui.notifications.warn(`Assign a ${requiredLabel} to use this category.`);
+    }
+
     const action = (ship[group] ?? []).find(entry => entry.id === id);
     if (!action) return;
 
@@ -298,25 +323,47 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _setCrewRole(id, role) {
+    if (!["crew", "captain", "shipwright", "artillerist"].includes(role)) role = "crew";
+
     await this._updateShip(ship => {
-      const member = (ship.crew ?? []).find(entry => entry.id === id);
-      if (member) member.role = role;
+      ship.crew ??= [];
+      const member = ship.crew.find(entry => entry.id === id);
+      if (!member) return;
+
+      if (role !== "crew") {
+        for (const other of ship.crew) {
+          if (other.id !== id && other.role === role) {
+            other.role = "crew";
+          }
+        }
+      }
+      member.role = role;
     });
-  }
-
-  get template() {
-    return "modules/carnius-exploration-ships/templates/ship-sheet.hbs";
-  }
-
-  get isEditable() {
-    return this.actor.isOwner;
-  }
-
-  getData(options) {
-    const data = super.getData(options);
-    data.config = CONFIG["carnius-exploration-ships"];
-    return data;
   }
 }
 
-export default CarniusShipSheet;
+Hooks.once("init", () => {
+  CONFIG.CARNIUS_EXPLORATION_SHIPS = {
+    crewRoles: {
+      crew: { label: "Crew", actionGroup: null, icon: "fa-users" },
+      captain: { label: "Captain", actionGroup: "captainActions", icon: "fa-anchor" },
+      shipwright: { label: "Shipwright", actionGroup: "shipActions", icon: "fa-gears" },
+      artillerist: { label: "Artillerist", actionGroup: "weapons", icon: "fa-crosshairs" }
+    }
+  };
+
+  foundry.applications.apps.DocumentSheetConfig.registerSheet(
+    foundry.documents.Actor,
+    "carnius-exploration-ships",
+    CarniusShipSheet,
+    {
+      types: ["vehicle"],
+      label: "Carnius Special Vehicle",
+      makeDefault: false
+    }
+  );
+
+  foundry.applications.handlebars.loadTemplates([
+    "modules/carnius-exploration-ships/templates/ship-sheet.hbs"
+  ]);
+});

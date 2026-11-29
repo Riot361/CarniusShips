@@ -7,7 +7,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     position: { width: 760, height: 780 },
     window: { resizable: true },
     form: {
-      submitOnChange: true,
+      submitOnChange: false,
       closeOnSubmit: false
     }
   };
@@ -149,6 +149,13 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       input.addEventListener("change", this._onStatChange.bind(this));
     });
 
+    this.element.querySelectorAll("[data-actor-name]").forEach(input => {
+      input.addEventListener("change", event => {
+        const name = event.currentTarget.value.trim();
+        if (name) this.actor.update({ name });
+      });
+    });
+
     this.element.querySelectorAll("[data-action]").forEach(button => {
       button.addEventListener("click", this._onSheetAction.bind(this));
     });
@@ -255,6 +262,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _addAction(group) {
+    if (group === "weapons") return this._addWeapon();
+
     const result = await Dialog.prompt({
       title: `Add ${group === "weapons" ? "Weapon" : "Action"}`,
       content: `<form>
@@ -306,6 +315,27 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     ship.energy = { value: available - cost };
     await this.actor.setFlag("carnius-exploration-ships", "ship", ship);
 
+    if (group === "weapons") {
+      const attackBonus = Number(action.attackBonus) || 0;
+      const signedBonus = attackBonus >= 0 ? `+${attackBonus}` : `${attackBonus}`;
+      const attackRoll = await new Roll(`1d20${signedBonus}`).evaluate();
+      const damageRoll = await new Roll(action.damage || "0").evaluate();
+
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+        flavor: `${action.name}${action.range ? ` — Range ${foundry.utils.escapeHTML(action.range)}` : ""}`,
+        content: `<div class="carnius-action">
+          <h3>${foundry.utils.escapeHTML(action.name)}</h3>
+          <p><strong>Attack:</strong> ${attackRoll.total} <small>(1d20 ${signedBonus})</small></p>
+          <p><strong>Damage:</strong> ${damageRoll.total}${action.damageType ? ` ${foundry.utils.escapeHTML(action.damageType)}` : ""} <small>(${foundry.utils.escapeHTML(action.damage || "0")})</small></p>
+          <p><strong>Energy:</strong> ${cost}</p>
+          ${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}
+        </div>`,
+        rolls: [attackRoll, damageRoll]
+      });
+      return;
+    }
+
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: this.actor }),
       content: `<div class="carnius-action"><h3>${foundry.utils.escapeHTML(action.name)}</h3><p><strong>Energy:</strong> ${cost}</p>${action.description ? `<p>${foundry.utils.escapeHTML(action.description)}</p>` : ""}</div>`
@@ -338,6 +368,47 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         }
       }
       member.role = role;
+    });
+  }
+
+  async _addWeapon() {
+    const result = await Dialog.prompt({
+      title: "Configure Weapon Attack",
+      content: `<form>
+        <div class="form-group"><label>Weapon Name</label><input name="name" type="text" placeholder="Laser Cannon"></div>
+        <div class="form-group"><label>Energy Cost</label><input name="cost" type="number" min="0" value="3"></div>
+        <div class="form-group"><label>Attack Bonus</label><input name="attackBonus" type="number" value="0"></div>
+        <div class="form-group"><label>Damage Formula</label><input name="damage" type="text" value="1d10"></div>
+        <div class="form-group"><label>Damage Type</label><input name="damageType" type="text" value="Force"></div>
+        <div class="form-group"><label>Range</label><input name="range" type="text" placeholder="120 ft"></div>
+        <div class="form-group"><label>Versatile / Additional Effect</label><textarea name="description"></textarea></div>
+      </form>`,
+      label: "Create Weapon",
+      callback: html => ({
+        name: html[0].querySelector("[name='name']").value.trim(),
+        cost: Math.max(0, Number(html[0].querySelector("[name='cost']").value) || 0),
+        attackBonus: Number(html[0].querySelector("[name='attackBonus']").value) || 0,
+        damage: html[0].querySelector("[name='damage']").value.trim() || "0",
+        damageType: html[0].querySelector("[name='damageType']").value.trim() || "",
+        range: html[0].querySelector("[name='range']").value.trim(),
+        description: html[0].querySelector("[name='description']").value.trim()
+      })
+    });
+
+    if (!result?.name) return;
+
+    await this._updateShip(ship => {
+      ship.weapons ??= [];
+      ship.weapons.push({
+        id: foundry.utils.randomID(),
+        name: result.name,
+        cost: result.cost,
+        attackBonus: result.attackBonus,
+        damage: result.damage,
+        damageType: result.damageType,
+        range: result.range,
+        description: result.description
+      });
     });
   }
 }

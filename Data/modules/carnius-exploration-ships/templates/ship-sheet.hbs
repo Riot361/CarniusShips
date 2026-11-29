@@ -2,7 +2,7 @@
   <header class="sheet-header">
     <img class="profile-img" src="{{actor.img}}" data-edit="img" title="{{actor.name}}">
     <div class="header-fields">
-      <h1><input name="name" type="text" value="{{actor.name}}" placeholder="Ship Name"></h1>
+      <h1><input data-actor-name type="text" value="{{actor.name}}" placeholder="Ship Name"></h1>
       <div class="ship-subtitle">
         <span>Special Vehicle</span>
         <span class="energy-pool"><i class="fas fa-bolt"></i> Energy <strong>{{ship.energy.value}}</strong> / {{energyMax}}</span>
@@ -101,6 +101,13 @@
               </button>
               <div class="action-details">
                 <strong>{{action.name}}</strong>
+                {{#if action.damage}}
+                  <small class="weapon-summary">
+                    <span><i class="fas fa-dice-d20"></i> {{action.attackBonus}} Attack</span>
+                    <span><i class="fas fa-burst"></i> {{action.damage}} {{action.damageType}}</span>
+                    {{#if action.range}}<span><i class="fas fa-ruler"></i> {{action.range}}</span>{{/if}}
+                  </small>
+                {{/if}}
                 <small class="action-cost"><i class="fas fa-bolt"></i> {{action.cost}} Energy</small>
                 {{#if action.description}}<p>{{action.description}}</p>{{/if}}
               </div>

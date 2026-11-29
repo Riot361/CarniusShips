@@ -12,11 +12,23 @@
   --sheet-green: #315d3b;
   --control-h: 2.5rem;
 
+  position: absolute;
+  inset: 0;
+
   height: 100%;
   min-height: 0;
   overflow: hidden;
   color: var(--sheet-ink);
   background: #d8c79a;
+  display: flex;
+  flex-direction: column;
+}
+
+.application .carnius-ship-sheet,
+.window-app .carnius-ship-sheet {
+  position: absolute;
+  inset: 0;
+  height: 100%;
 }
 
 .carnius-ship-sheet,
@@ -113,9 +125,9 @@
 }
 
 .carnius-ship-sheet .sheet-body {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
-  height: auto;
+  height: 0;
   display: block;
   overflow-x: hidden;
   overflow-y: auto;
@@ -123,6 +135,14 @@
   scrollbar-gutter: stable;
   padding: 0.75rem;
   background: #d8c79a;
+}
+
+.application .carnius-ship-sheet .sheet-body,
+.window-app .carnius-ship-sheet .sheet-body {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 0;
+  overflow-y: auto;
 }
 
 .carnius-ship-sheet .sheet-body::-webkit-scrollbar {

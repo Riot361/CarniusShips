@@ -114,9 +114,11 @@
               {{#if member.missing}}<small class="status-chip state-uncrewed missing-link"><i class="fas fa-link-slash" aria-hidden="true"></i> Linked Actor missing</small>{{/if}}
             </div>
             <div class="crew-meta">
-              <span class="status-chip crew-role-chip role-{{member.role}}"><i class="fas {{member.roleIcon}}" aria-hidden="true"></i> {{member.role}}</span>
-              {{#unless (eq member.role "crew")}}<span class="status-chip crew-ability-chip" title="Specialist stat">{{member.ability}}</span>{{/unless}}
-              {{#if member.fixedMode}}
+              <span class="status-chip crew-role-chip role-{{member.role}}"><i class="fas {{member.roleIcon}}" aria-hidden="true"></i> {{member.roleLabel}}</span>
+              {{#if member.isSpecialist}}<span class="status-chip crew-ability-chip" title="Specialist stat">{{member.ability}}</span>{{/if}}
+              {{#if member.isAuxiliary}}
+                <span class="crew-rating-value" title="Half of {{member.energyContribution}} Energy (CR / Level {{member.rating}}), rounded down">+{{member.auxBonus}} to rolls</span>
+              {{else if member.fixedMode}}
               {{else if (eq member.mode "somatic")}}
                 <span class="crew-rating-value" title="Energy gained by switching to Energy mode (CR / Level {{member.rating}})">+{{member.energyContribution}} Energy</span>
               {{else}}

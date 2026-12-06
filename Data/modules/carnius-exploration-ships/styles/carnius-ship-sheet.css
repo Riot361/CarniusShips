@@ -616,6 +616,10 @@
   cursor: default;
 }
 
+.carnius-ship-sheet .crew-mode.auxiliary {
+  background: #3d5b7a;
+}
+
 .carnius-ship-sheet .icon-button {
   width: 2.375rem;
   height: 2.375rem;
@@ -1060,6 +1064,13 @@
 .carnius-ship-sheet .crew-row.role-shipwright,
 .carnius-ship-sheet .crew-row.role-artillerist {
   border-left-color: var(--sheet-gold);
+}
+
+.carnius-ship-sheet .crew-row.role-captainAux,
+.carnius-ship-sheet .crew-row.role-shipwrightAux,
+.carnius-ship-sheet .crew-row.role-artilleristAux {
+  margin-left: 1.25rem;
+  border-left-color: var(--sheet-link);
 }
 
 .carnius-ship-sheet .crew-row.missing {

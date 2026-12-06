@@ -64,6 +64,18 @@
             <label class="resistances-box"><span>{{label}}</span><input type="text" data-field="{{field}}" value="{{value}}" placeholder="{{placeholder}}"></label>
           {{/each}}
         </fieldset>
+
+        {{#if shipSomatics.length}}
+          <fieldset class="defences ship-somatics">
+            <legend>Ship Somatics</legend>
+            {{#each shipSomatics}}
+              <div class="action-description action-somatic">
+                <span><i class="fas fa-hand-sparkles" aria-hidden="true"></i> {{name}}</span>
+                <p>{{somaticFunction}}</p>
+              </div>
+            {{/each}}
+          </fieldset>
+        {{/if}}
       </div>
     </section>
 
@@ -104,11 +116,25 @@
             <div class="crew-meta">
               <span class="status-chip crew-role-chip role-{{member.role}}"><i class="fas {{member.roleIcon}}" aria-hidden="true"></i> {{member.role}}</span>
               {{#unless (eq member.role "crew")}}<span class="status-chip crew-ability-chip" title="Specialist stat">{{member.ability}}</span>{{/unless}}
-              <span class="crew-rating-value">CR / Level {{member.rating}} · {{member.energyContribution}} Energy</span>
+              {{#if member.fixedMode}}
+              {{else if (eq member.mode "somatic")}}
+                <span class="crew-rating-value" title="Energy gained by switching to Energy mode (CR / Level {{member.rating}})">+{{member.energyContribution}} Energy</span>
+              {{else}}
+                <span class="crew-rating-value">CR / Level {{member.rating}} · {{member.energyContribution}} Energy</span>
+              {{/if}}
+              {{#if member.targetOptions.length}}
+                <select class="crew-target" data-crew-target="{{member.id}}" aria-label="System this crew member is acting on" title="Acting on: {{member.targetLabel}}">
+                  {{#each member.targetOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+                </select>
+              {{/if}}
             </div>
-            <button type="button" class="crew-mode {{member.mode}}" data-action="setCrewMode" data-crew-id="{{member.id}}" title="Toggle between Energy and Somatic">
-              {{#if (eq member.mode "energy")}}<i class="fas fa-bolt" aria-hidden="true"></i> Energy{{else}}<i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic{{/if}}
-            </button>
+            {{#if member.fixedMode}}
+              <span class="crew-mode somatic fixed" title="Specialist crew are always in Somatic mode"><i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic</span>
+            {{else}}
+              <button type="button" class="crew-mode {{member.mode}}" data-action="setCrewMode" data-crew-id="{{member.id}}" title="Toggle between Energy and Somatic">
+                {{#if (eq member.mode "energy")}}<i class="fas fa-bolt" aria-hidden="true"></i> Energy{{else}}<i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic{{/if}}
+              </button>
+            {{/if}}
             <button type="button" class="icon-button edit" data-action="editCrew" data-crew-id="{{member.id}}" title="Edit Crew">
               <i class="fas fa-edit"></i>
             </button>
@@ -167,6 +193,12 @@
                     <p>{{action.description}}</p>
                   </div>
                 {{/if}}
+                {{#each action.somatics}}
+                  <div class="action-description action-somatic">
+                    <span><i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic &middot; {{name}}</span>
+                    <p>{{text}}</p>
+                  </div>
+                {{/each}}
               </div>
               <div class="action-card-controls">
                 <button type="button" class="icon-button edit" data-action="editAction" data-group="{{group.key}}" data-action-id="{{action.id}}" title="Edit Action">
@@ -229,7 +261,7 @@
             </div>
             {{#if module.maxCharges}}
               <div class="module-charges">
-                <span class="charge-label"><i class="fas fa-box-open" aria-hidden="true"></i> Charges</span>
+                <span class="charge-label"><i class="fas fa-box-open" aria-hidden="true"></i> {{module.chargeLabel}}</span>
                 {{#if module.chargePips.length}}
                   <span class="charge-pips" aria-hidden="true">{{#each module.chargePips}}<span class="charge-pip {{#if this}}filled{{/if}}"></span>{{/each}}</span>
                 {{/if}}

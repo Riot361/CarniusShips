@@ -187,6 +187,26 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const energyMax = Math.max(0, energyGross + energyGeneration - energyDrain);
 
     const roles = CONFIG.CARNIUS_EXPLORATION_SHIPS.crewRoles;
+
+    // Somatic crew act on one weapon or the whole ship: the Captain and Shipwright always the ship,
+    // the Artillerist always a weapon (the first when none is chosen), generic crew either.
+    const weapons = ship.weapons ?? [];
+    const weaponIds = new Set(weapons.map(action => action.id));
+    const weaponOptions = weapons.map(action => ({ value: action.id, label: action.name }));
+    const somaticCrew = [];
+    for (const member of ship.crew) {
+      if (member.mode !== "somatic") continue;
+      const wholeShipOnly = member.role === "captain" || member.role === "shipwright";
+      if (wholeShipOnly || !weaponIds.has(member.somaticTarget)) {
+        member.somaticTarget = member.role === "artillerist" ? (weapons[0]?.id ?? "") : "";
+      }
+      const options = member.role === "artillerist" ? weaponOptions : [{ value: "", label: "Whole ship" }, ...weaponOptions];
+      member.targetOptions = wholeShipOnly ? [] : options.map(option => ({ ...option, selected: option.value === member.somaticTarget }));
+      member.targetLabel = member.targetOptions.find(option => option.selected)?.label ?? "";
+      if (member.somaticFunction?.trim()) somaticCrew.push(member);
+    }
+    context.shipSomatics = somaticCrew.filter(member => !member.somaticTarget && member.role !== "artillerist");
+
     context.actionGroups = {};
     context.roleSummary = [];
     for (const [key, definition] of Object.entries(ACTION_GROUPS)) {
@@ -203,6 +223,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           typeLabel: ACTION_TYPE_LABELS[actionType] ?? ACTION_TYPE_LABELS.utility,
           facts: getActionFacts(action, actionType, holder?.rollBonuses),
           description: String(action.description ?? "").trim(),
+          somatics: key === "weapons" ? somaticCrew.filter(member => member.somaticTarget === action.id).map(member => ({ name: member.name, text: member.somaticFunction })) : [],
           moduleName: action.moduleId ? (module?.name || "Unknown Module") : "",
           moduleDestroyed: module?.destroyed ?? false,
           moduleOffline: module?.offline ?? false,
@@ -256,12 +277,15 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         role,
         roleIcon: roles[role].icon,
         ability: member.ability || "wis",
+        somaticFunction: String(member.somaticFunction ?? "").trim(),
         linked: Boolean(member.actorUuid),
         missing: false
       };
       const actor = prepared.linked ? await fromUuid(prepared.actorUuid) : null;
       if (prepared.linked && !actor) prepared.missing = true;
       else if (actor) Object.assign(prepared, { name: actor.name, img: actor.img, rating: getActorRating(actor, prepared.rating), actorType: actor.type });
+      prepared.mode = getCrewMode(prepared);
+      prepared.fixedMode = prepared.role !== "crew";
       prepared.energyContribution = getCrewEnergyContribution(prepared.rating);
       prepared.rollBonuses = getRollBonuses(prepared, actor);
       return prepared;
@@ -538,6 +562,12 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (!(input instanceof HTMLElement) || !this.isEditable) return;
     const data = input.dataset;
 
+    if (data.crewTarget) {
+      return this._updateShip(ship => {
+        const member = byId(ship.crew, data.crewTarget);
+        if (member) member.somaticTarget = input.value;
+      });
+    }
     if (data.field) {
       const number = input.valueAsNumber;
       const value = input.type === "number" ? (Number.isFinite(number) ? number : 0) : input.value;
@@ -583,7 +613,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         inputField("Name", "name", existing?.name),
         selectField("Role", "role", CREW_ROLE_KEYS.map(key => [key, roles[key].label]), existing?.role),
         selectField("Specialist Stat", "ability", ABILITY_KEYS.map(key => [key, key.toUpperCase()]), existing?.ability ?? "wis"),
-        selectField("Mode", "mode", [["energy", "Energy"], ["somatic", "Somatic"]], existing?.mode),
+        selectField("Mode (generic crew)", "mode", [["energy", "Energy"], ["somatic", "Somatic"]], existing?.mode),
+        selectField("Somatic Target (Artillerist or generic crew)", "somaticTarget", [["", "Whole ship"], ...(this._ship().weapons ?? []).map(action => [action.id, action.name])], existing?.somaticTarget ?? ""),
         inputField("CR / Level", "rating", existing?.rating ?? 1, { type: "number", attrs: 'min="0" step="0.25"' }),
         textareaField("Somatic Function", "somaticFunction", existing?.somaticFunction, 'rows="3" placeholder="What does this crew member do in Somatic mode?"')
       ].join("")
@@ -596,10 +627,13 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       role: CREW_ROLE_KEYS.includes(form.role) ? form.role : "crew",
       ability: ABILITY_KEYS.includes(form.ability) ? form.ability : "wis",
       mode: form.mode === "somatic" ? "somatic" : "energy",
+      somaticTarget: form.somaticTarget || "",
       rating: Math.max(0, Number(form.rating) || 0),
       somaticFunction: (form.somaticFunction ?? "").trim(),
       img: ""
     };
+    // A specialist is always Somatic, so the form choice is ignored and the stored mode kept for if they return to generic crew.
+    if (member.role !== "crew") member.mode = existing?.mode === "somatic" ? "somatic" : "energy";
     if (member.actorUuid) {
       const actor = await fromUuid(member.actorUuid);
       if (actor) Object.assign(member, { name: member.name || actor.name, img: actor.img, actorUuid: actor.uuid });
@@ -635,6 +669,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _removeCrew(id) {
+    if (!await confirmRemoval("Crew", byId(this._ship().crew, id)?.name)) return;
     await this._updateShip(ship => { ship.crew = (ship.crew ?? []).filter(member => member.id !== id); });
   }
 
@@ -642,7 +677,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (!id) return;
     await this._updateShip(ship => {
       const member = byId(ship.crew, id);
-      if (member) member.mode = member.mode === "energy" ? "somatic" : "energy";
+      if (!member || (member.role !== "crew" && CREW_ROLE_KEYS.includes(member.role))) return;
+      member.mode = getCrewMode(member) === "energy" ? "somatic" : "energy";
     });
   }
 
@@ -747,6 +783,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _removeAction(group, id) {
+    if (!await confirmRemoval("Action", byId(this._ship()[group], id)?.name)) return;
     await this._updateShip(ship => {
       ship[group] = (ship[group] ?? []).filter(action => action.id !== id);
     });
@@ -901,6 +938,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _removePrisoner(id) {
+    if (!await confirmRemoval("Prisoner", byId(this._ship().prisoners, id)?.name)) return;
     await this._updateShip(ship => { ship.prisoners = (ship.prisoners ?? []).filter(prisoner => prisoner.id !== id); });
   }
 
@@ -921,6 +959,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         inputField("Power Output", "powerOutput", getModuleOutput(existing ?? {}), { type: "number", attrs: 'min="0" step="1"', hint: "Energy generated each turn (generators, reactors) while switched on and intact." }),
         selectField("Automated", "automated", yesNo.toReversed(), String(existing?.automated === true)),
         inputField("Maximum Charges", "maxCharges", getModuleMaxCharges(existing ?? {}), { type: "number", attrs: 'min="0" step="1"', hint: `Optional resource counter, such as ammunition. Adjusted by hand from the ${label.toLowerCase()}'s card; 0 means none.` }),
+        inputField("Charge Type", "chargeLabel", existing?.chargeLabel ?? "", { attrs: 'placeholder="Charges"', hint: "What the counter is called, such as Ammunition. Leave blank for Charges." }),
         textareaField("Description (optional)", "description", existing?.description, `rows="3" placeholder="A short blurb shown on the ${label.toLowerCase()}"`)
       ].join("")
     });
@@ -939,6 +978,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       powerOutput: Math.max(0, Math.floor(Number(form.powerOutput)) || 0),
       automated: form.automated === "true",
       maxCharges: Math.max(0, Math.floor(Number(form.maxCharges)) || 0),
+      chargeLabel: (form.chargeLabel ?? "").trim(),
       description: (form.description ?? "").trim()
     };
   }
@@ -1043,6 +1083,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async _removeModule(id) {
+    const module = byId(this._ship().modules, id);
+    if (!await confirmRemoval(MODULE_KINDS[module?.kind]?.label ?? "Module", module?.name)) return;
     await this._updateShip(ship => {
       ship.modules = (ship.modules ?? []).filter(module => module.id !== id);
       for (const group of Object.keys(ACTION_GROUPS)) {
@@ -1099,6 +1141,12 @@ function claimRole(crew, role, exceptId) {
   }
 }
 
+/** Specialists are always Somatic; only generic crew choose between Energy and Somatic. */
+function getCrewMode(member) {
+  const specialist = CREW_ROLE_KEYS.includes(member.role) && member.role !== "crew";
+  return specialist || member.mode === "somatic" ? "somatic" : "energy";
+}
+
 function getCrewEnergyContribution(rating) {
   const value = Number(rating) || 0;
   if (value < 1) return 0;
@@ -1151,7 +1199,7 @@ async function getShipEnergy(ship = {}) {
 
 /** Total Energy pool of the energy-mode crew; linked actors are resolved in parallel. */
 async function getCrewEnergyMax(crew = []) {
-  const contributions = await Promise.all(crew.filter(member => member.mode === "energy").map(async member => {
+  const contributions = await Promise.all(crew.filter(member => getCrewMode(member) === "energy").map(async member => {
     const actor = member.actorUuid ? await fromUuid(member.actorUuid) : null;
     return getCrewEnergyContribution(getActorRating(actor, member.rating));
   }));
@@ -1324,6 +1372,7 @@ function prepareModule(module, shipAc) {
     automated: module.automated === true,
     description: String(module.description ?? "").trim(),
     maxCharges,
+    chargeLabel: String(module.chargeLabel ?? "").trim() || "Charges",
     charges,
     // One pip per charge while that stays readable; larger pools show the count only.
     chargePips: maxCharges > 0 && maxCharges <= 20 ? Array.from({ length: maxCharges }, (_, index) => index < charges) : [],
@@ -1357,6 +1406,16 @@ const selectField = (label, name, options, current) => formGroup(label, `<select
   options.map(([value, text]) => `<option value="${esc(value)}" ${value === current ? "selected" : ""}>${esc(text)}</option>`).join("")
 }</select>`);
 const checkField = (label, name, checked, hint = "") => formGroup(label, `<input name="${name}" type="checkbox" ${checked ? "checked" : ""}>`, hint);
+
+/** Asks before deleting an entry; resolves true only when confirmed. */
+async function confirmRemoval(kind, name) {
+  const confirmed = await foundry.applications.api.DialogV2.confirm({
+    window: { title: `Remove ${kind}` },
+    content: `<p>Remove <strong>${esc(name || kind)}</strong>? This cannot be undone.</p>`,
+    rejectClose: false
+  });
+  return confirmed === true;
+}
 
 /** DialogV2 form prompt: resolves with the submitted fields, or null if dismissed. */
 function promptForm({ title, content, label, icon = "fas fa-check" }) {

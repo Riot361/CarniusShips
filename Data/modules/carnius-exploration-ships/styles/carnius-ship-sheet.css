@@ -612,6 +612,10 @@
   background: #5f48a0;
 }
 
+.carnius-ship-sheet .crew-mode.fixed {
+  cursor: default;
+}
+
 .carnius-ship-sheet .icon-button {
   width: 2.375rem;
   height: 2.375rem;
@@ -1215,6 +1219,27 @@
   --blurb-bg: rgba(154, 127, 214, 0.18);
   --blurb-rule: var(--sheet-violet-soft);
   opacity: 1;
+}
+
+/* Somatic notes on weapons and in the ship summary: violet, to set them apart from descriptions. */
+.carnius-ship-sheet .action-somatic {
+  --blurb-bg: rgba(154, 127, 214, 0.14);
+  --blurb-rule: var(--sheet-violet-soft);
+  --blurb-ink: var(--sheet-lavender);
+}
+
+.carnius-ship-sheet .crew-target {
+  min-width: 0;
+  max-width: 12rem;
+  flex: 1 1 7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The open list is not tied to the select's width, so long names stay readable. */
+.carnius-ship-sheet .crew-target option {
+  max-width: none;
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------------ */

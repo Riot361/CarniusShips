@@ -254,5 +254,58 @@
       </div>
     </section>
     {{/each}}
+
+    <section class="inventory-section sheet-page sheet-section {{#if (eq activePage "inventory")}}active{{/if}}" data-page="inventory" role="tabpanel">
+      <header class="section-title"><h2><i class="fas fa-boxes-stacked"></i> Inventory</h2></header>
+      <div class="section-heading inventory-actions">
+        <span></span>
+        <button type="button" data-action="toggleInventoryEdit" aria-pressed="{{#if inventoryEditing}}true{{else}}false{{/if}}" title="Unlock to edit or delete items and change quantities; lock to equip and attune">
+          <i class="fas {{#if inventoryEditing}}fa-lock-open{{else}}fa-lock{{/if}}"></i> {{#if inventoryEditing}}Editing{{else}}Locked{{/if}}
+        </button>
+      </div>
+
+      {{!-- Cargo and Supplies: the native dnd5e inventory element and its templates. --}}
+      <div class="dnd5e2">
+        <div class="carnius-inventory {{#if inventoryEditing}}editable{{else}}locked{{/if}}">
+          {{> "systems/dnd5e/templates/inventory/inventory.hbs"}}
+        </div>
+      </div>
+
+      <div class="prisoners-box">
+        <div class="prisoners-head">
+          <h3><i class="fas fa-user-lock" aria-hidden="true"></i> Prisoners</h3>
+          <span class="status-chip">{{ship.prisoners.length}}</span>
+          <button type="button" class="icon-button" data-action="addPrisoner" title="Add Prisoner (or drop an Actor here)"><i class="fas fa-plus"></i></button>
+        </div>
+        <div class="prisoner-list">
+          {{#each ship.prisoners as |prisoner|}}
+            <div class="crew-row prisoner-row {{#if prisoner.missing}}missing{{/if}}">
+              {{#if prisoner.img}}<img src="{{prisoner.img}}" alt="">{{else}}<div class="crew-placeholder"><i class="fas fa-user"></i></div>{{/if}}
+              <div class="crew-name">
+                {{#if prisoner.linked}}
+                  <button type="button" class="linked-name" data-action="openPrisoner" data-prisoner-id="{{prisoner.id}}" title="Open sheet">
+                    <strong>{{prisoner.name}}</strong>
+                    {{#if prisoner.actorType}}<small>{{prisoner.actorType}}</small>{{/if}}
+                  </button>
+                {{else}}
+                  <strong>{{prisoner.name}}</strong>
+                {{/if}}
+                {{#if prisoner.missing}}<small class="status-chip state-uncrewed missing-link"><i class="fas fa-link-slash" aria-hidden="true"></i> Linked Actor missing</small>{{/if}}
+              </div>
+              <button type="button" class="icon-button edit" data-action="editPrisoner" data-prisoner-id="{{prisoner.id}}" title="Edit Prisoner"><i class="fas fa-edit"></i></button>
+              <button type="button" class="icon-button remove" data-action="removePrisoner" data-prisoner-id="{{prisoner.id}}" title="Remove Prisoner"><i class="fas fa-trash"></i></button>
+              {{#if prisoner.notes}}
+                <div class="action-description">
+                  <span><i class="fas fa-scroll" aria-hidden="true"></i> Notes</span>
+                  <p>{{prisoner.notes}}</p>
+                </div>
+              {{/if}}
+            </div>
+          {{else}}
+            <p class="empty-state">No prisoners held. Drop an Actor here to add one.</p>
+          {{/each}}
+        </div>
+      </div>
+    </section>
   </div>
 </div>

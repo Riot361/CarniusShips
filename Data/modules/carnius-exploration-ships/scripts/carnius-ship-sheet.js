@@ -15,7 +15,12 @@ const MODULE_KINDS = {
   module: { label: "Module", plural: "Modules", icon: "fa-microchip", page: "modules", empty: "No modules configured." },
   facility: { label: "Facility", plural: "Facilities", icon: "fa-door-open", page: "facilities", empty: "No facilities configured." }
 };
-const SHEET_PAGES = ["overview", "crew", ...Object.keys(ACTION_GROUPS), ...Object.values(MODULE_KINDS).map(kind => kind.page)];
+const SHEET_PAGES = ["overview", "crew", ...Object.keys(ACTION_GROUPS), ...Object.values(MODULE_KINDS).map(kind => kind.page), "inventory"];
+const INVENTORY_ELEMENT = "dnd5e-inventory";
+// Cargo and Supplies are native Items on the actor; their box is a flag on the Item (unflagged items count as cargo).
+const INVENTORY_CATEGORIES = { cargo: { label: "Cargo" }, supplies: { label: "Supplies" } };
+const DROP_ZONES = ".crew-section, .carnius-inventory .items-section[data-category], .prisoners-box";
+const getInventoryCategory = item => (item.getFlag(MODULE_ID, "category") === "supplies" ? "supplies" : "cargo");
 /**
  * Hull and Barrier share one card layout; `source` is the ship field, `fields` are [label, key] inputs.
  * Barrier is rare, so it is `compact`. Its data is still stored under the original `shields` key.
@@ -73,7 +78,13 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       addCrew() { return this._editCrew(); },
       removeCrew(event, target) { return this._removeCrew(target.dataset.crewId); },
       editCrew(event, target) { return this._editCrew(target.dataset.crewId); },
-      openCrew(event, target) { return this._openCrew(target.dataset.crewId); },
+      openCrew(event, target) { return this._openLinkedActor(this._ship().crew, target.dataset.crewId); },
+      addPrisoner() { return this._editPrisoner(); },
+      editPrisoner(event, target) { return this._editPrisoner(target.dataset.prisonerId); },
+      removePrisoner(event, target) { return this._removePrisoner(target.dataset.prisonerId); },
+      openPrisoner(event, target) { return this._openLinkedActor(this._ship().prisoners, target.dataset.prisonerId); },
+      createItem(event, target) { return this._createInventoryItem(target.closest("[data-category]")?.dataset.category); },
+      toggleInventoryEdit() { return this._toggleInventoryEdit(); },
       setCrewMode(event, target) { return this._toggleCrewMode(target.dataset.crewId); },
       resetEnergy() { return this._resetEnergy(); },
       addAction(event, target) { return this._editAction(target.dataset.group); },
@@ -96,12 +107,29 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   /** Page currently shown; kept across re-renders. */
   _activePage = "overview";
 
+  /** Same lock as the dnd5e sheets: inventory rows only show edit and delete controls while unlocked. */
+  _inventoryEditing = false;
+
+  /** Read by the dnd5e inventory element to remember which rows are expanded. */
+  expandedSections = new Map();
+
   static PARTS = {
     sheet: {
       template: "modules/carnius-exploration-ships/templates/ship-sheet.hbs",
       scrollable: [".sheet-body"]
     }
   };
+
+  _configureRenderParts(options) {
+    const parts = super._configureRenderParts(options);
+    parts.sheet.templates ??= [];
+    parts.sheet.templates.push(
+      "systems/dnd5e/templates/inventory/inventory.hbs",
+      "systems/dnd5e/templates/inventory/activity.hbs",
+      ...customElements.get(INVENTORY_ELEMENT).templates
+    );
+    return parts;
+  }
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
@@ -117,11 +145,14 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       energy: { value: null },
       modules: [],
       crew: [],
+      prisoners: [],
       captainActions: [],
       shipActions: [],
       weapons: []
     }, this._ship(), { inplace: false }));
     context.ship = ship;
+    ship.prisoners = await this._preparePrisoners(ship.prisoners);
+    await this._prepareInventory(context);
     context.actorName = this.actor.name;
     context.portrait = this.actor.img || "icons/svg/mystery-man.svg";
     context.activePage = this._activePage;
@@ -195,7 +226,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         key: group.key, title: group.title, icon: group.icon,
         warning: group.roleAssigned ? "" : `Uncrewed: requires ${group.roleLabel}`
       })),
-      ...context.modulePages.map(page => ({ key: page.page, title: page.plural, icon: page.icon }))
+      ...context.modulePages.map(page => ({ key: page.page, title: page.plural, icon: page.icon })),
+      { key: "inventory", title: "Inventory", icon: "fa-boxes-stacked" }
     ].map(tab => ({ ...tab, active: tab.key === this._activePage }));
 
     const storedEnergy = ship.energy?.value;
@@ -237,15 +269,83 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return { ...ship, crew };
   }
 
+  async _preparePrisoners(prisoners = []) {
+    return Promise.all(prisoners.map(async prisoner => {
+      const actor = prisoner.actorUuid ? await fromUuid(prisoner.actorUuid) : null;
+      return {
+        ...prisoner,
+        name: actor?.name ?? prisoner.name,
+        img: actor?.img ?? prisoner.img ?? "",
+        actorType: actor?.type ?? "",
+        linked: Boolean(prisoner.actorUuid),
+        missing: Boolean(prisoner.actorUuid) && !actor,
+        notes: String(prisoner.notes ?? "").trim()
+      };
+    }));
+  }
+
+  /** The actor's physical top-level items, in manual sort order. */
+  _inventoryItems() {
+    const items = this.actor.items;
+    return items.filter(item => "quantity" in item.system && !items.has(item.system.container)).sort((a, b) => a.sort - b.sort);
+  }
+
+  /**
+   * Builds the context the native dnd5e inventory element renders from. Item rows are prepared by the
+   * dnd5e actor sheet's own methods, so rows, columns and controls match its inventory tab.
+   */
+  async _prepareInventory(context) {
+    const Inventory = customElements.get(INVENTORY_ELEMENT);
+    const native = Object.create(dnd5e.applications.actor.CharacterActorSheet.prototype, {
+      document: { value: this.actor },
+      _concentration: { value: this.actor.concentration },
+      expandedSections: { value: this.expandedSections }
+    });
+
+    const items = this._inventoryItems();
+    const itemContext = {};
+    await Promise.all(items.map(async item => {
+      const ctx = itemContext[item.id] = { clickAction: "use", groups: {}, dataset: {} };
+      native._prepareItem(item, ctx);
+      await native._prepareItemPhysical(item, ctx);
+      ctx.isExpanded = this.expandedSections.get(item.id) === true;
+      if (ctx.isExpanded) ctx.expanded = await item.getChatData({ secrets: this.actor.isOwner });
+
+      if (item.type === "container") {
+        ctx.capacity = await item.system.computeCapacity();
+        ctx.capacity.maxLabel = Number.isFinite(ctx.capacity.max) ? ctx.capacity.max : "&infin;";
+        ctx.columns = Inventory.mapColumns(["capacity", "controls"]);
+        ctx.clickAction = "view";
+      }
+    }));
+
+    context.sections = Inventory.prepareSections(Object.entries(INVENTORY_CATEGORIES).map(([id, { label }], order) => ({
+      id, label, order, minWidth: 250,
+      columns: ["price", "weight", "quantity", "charges", "controls"],
+      dataset: { category: id },
+      items: items.filter(item => getInventoryCategory(item) === id)
+    })));
+    context.itemContext = itemContext;
+    context.elements = { inventory: INVENTORY_ELEMENT };
+    context.config = CONFIG.DND5E;
+    context.owner = this.actor.isOwner;
+    context.rollableClass = this.isEditable ? "rollable" : "";
+    context.inventoryEditing = this.isEditable && this._inventoryEditing;
+    context.editable = context.inventoryEditing;
+    context.locked = !context.inventoryEditing;
+  }
+
   _canDragDrop(selector) {
     return this.isEditable;
   }
 
   async _onDrop(event) {
     event.preventDefault();
+    if (event._carniusHandled) return;
+    event._carniusHandled = true;
 
-    const crewSection = event.target.closest(".crew-section");
-    if (!crewSection) return;
+    const zone = event.target.closest?.(DROP_ZONES);
+    if (!zone) return;
 
     let data;
     try {
@@ -254,13 +354,28 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return;
     }
 
-    if (data.type !== "Actor") return ui.notifications.warn("Only Actors can be assigned as crew.");
+    if (zone.matches(".crew-section")) return this._dropCrew(data);
+    if (zone.matches(".prisoners-box")) return this._dropPrisoner(data);
+    return this._dropInventory(event, data, zone.dataset.category);
+  }
 
-    const actor = await fromUuid(data.uuid);
-    if (!actor) return;
-    if (!["character", "npc"].includes(actor.type)) {
-      return ui.notifications.warn("Only player characters and NPCs can be assigned as crew.");
+  /** Resolves a dropped Actor for `usage` ("assigned as crew"), warning when it cannot be used. */
+  async _getDroppedActor(data, usage) {
+    if (data.type !== "Actor") {
+      ui.notifications.warn(`Only Actors can be ${usage}.`);
+      return null;
     }
+    const actor = await fromUuid(data.uuid);
+    if (actor && !["character", "npc"].includes(actor.type)) {
+      ui.notifications.warn(`Only player characters and NPCs can be ${usage}.`);
+      return null;
+    }
+    return actor;
+  }
+
+  async _dropCrew(data) {
+    const actor = await this._getDroppedActor(data, "assigned as crew");
+    if (!actor) return;
 
     await this._updateShip(ship => {
       ship.crew ??= [];
@@ -281,41 +396,140 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
   }
 
+  async _dropPrisoner(data) {
+    const actor = await this._getDroppedActor(data, "held as prisoners");
+    if (!actor) return;
+
+    await this._updateShip(ship => {
+      ship.prisoners ??= [];
+      if (ship.prisoners.some(prisoner => prisoner.actorUuid === actor.uuid)) {
+        ui.notifications.info(`${actor.name} is already held on this ship.`);
+        return;
+      }
+      ship.prisoners.push({ id: foundry.utils.randomID(), actorUuid: actor.uuid, name: actor.name, img: actor.img, notes: "" });
+    });
+  }
+
+  /** Drops Items (or an Item folder) into a box: owned items move and re-sort, anything else is copied in natively. */
+  async _dropInventory(event, data, category) {
+    if (!this.actor.isOwner) return;
+
+    let items;
+    if (data.type === "Item") items = [await Item.implementation.fromDropData(data)];
+    else if (data.type === "Folder") {
+      const folder = await Folder.implementation.fromDropData(data);
+      if (folder?.type !== "Item") return;
+      items = await Promise.all(folder.contents.map(item => (item instanceof Item ? item : fromUuid(item.uuid))));
+    } else return ui.notifications.warn("Only Items can be added to the inventory.");
+
+    const physical = items.filter(item => item && "quantity" in item.system);
+    if (physical.length < items.length) ui.notifications.warn("Only physical items can be added to the inventory.");
+
+    const owned = physical.filter(item => item.parent === this.actor);
+    if (owned.length) {
+      const updates = owned.map(item => ({
+        _id: item.id,
+        [`flags.${MODULE_ID}.category`]: category,
+        "flags.dnd5e.vehicleCargo": true,
+        ...(item.system.container ? { "system.container": null } : {})
+      }));
+
+      const target = this.actor.items.get(event.target.closest("[data-item-id]")?.dataset.itemId);
+      if (owned.length === 1 && target && target !== owned[0]) {
+        const siblings = this._inventoryItems().filter(item => getInventoryCategory(item) === category && item !== owned[0]);
+        for (const { target: sibling, update } of foundry.utils.performIntegerSort(owned[0], { target, siblings })) {
+          const entry = updates.find(candidate => candidate._id === sibling.id) ?? updates[updates.push({ _id: sibling.id }) - 1];
+          Object.assign(entry, update);
+        }
+      }
+      await this.actor.updateEmbeddedDocuments("Item", updates);
+    }
+
+    const incoming = physical.filter(item => item.parent !== this.actor);
+    if (incoming.length) {
+      const Item5e = CONFIG.Item.documentClass;
+      const toCreate = await Item5e.createWithContents(incoming, {
+        transformFirst: item => {
+          const itemData = item instanceof foundry.abstract.Document ? item.toObject() : item;
+          for (const key of ["attuned", "equipped", "prepared"]) foundry.utils.deleteProperty(itemData.system, key);
+          foundry.utils.setProperty(itemData, `flags.${MODULE_ID}.category`, category);
+          foundry.utils.setProperty(itemData, "flags.dnd5e.vehicleCargo", true);
+          return itemData;
+        }
+      });
+      await Item5e.createDocuments(toCreate, { parent: this.actor, keepId: true });
+    }
+  }
+
+  _createInventoryItem(category) {
+    if (!this.isEditable || !(category in INVENTORY_CATEGORIES)) return;
+    const types = Object.entries(CONFIG.Item.dataModels)
+      .filter(([type, model]) => ("inventorySection" in model) && (type !== "backpack"))
+      .map(([type]) => type);
+    return Item.implementation.createDialog(
+      { flags: { [MODULE_ID]: { category }, dnd5e: { vehicleCargo: true } } },
+      { parent: this.actor, types }
+    );
+  }
+
+  _toggleInventoryEdit() {
+    this._inventoryEditing = !this._inventoryEditing;
+    return this.render();
+  }
+
+  _onItemDragStart(event) {
+    const row = event.target.closest?.(".carnius-inventory [data-item-id] > .item-row");
+    const item = this.actor.items.get(row?.parentElement.dataset.itemId);
+    if (!item) return;
+    game.tooltip.deactivate();
+    event.dataTransfer.setData("text/plain", JSON.stringify(item.toDragData()));
+  }
+
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
     const root = this.element;
 
     // Delegated listeners are bound once on the persistent window element;
     // part re-renders only replace the inner DOM, so nothing is rebound per render.
-    const sectionOf = event => event.target.closest?.(".crew-section");
+    const zoneOf = event => event.target.closest?.(DROP_ZONES);
     root.addEventListener("change", event => this._onSheetChange(event));
+    root.addEventListener("dragstart", event => this._onItemDragStart(event));
     root.addEventListener("dragenter", event => {
-      const section = sectionOf(event);
-      if (!section) return;
+      const zone = zoneOf(event);
+      if (!zone) return;
       event.preventDefault();
-      section.classList.add("drag-over");
+      zone.classList.add("drag-over");
     });
     root.addEventListener("dragover", event => {
-      if (!sectionOf(event)) return;
+      if (!zoneOf(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     });
     root.addEventListener("dragleave", event => {
-      const section = sectionOf(event);
-      if (section && !section.contains(event.relatedTarget)) section.classList.remove("drag-over");
+      const zone = zoneOf(event);
+      if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove("drag-over");
     });
     root.addEventListener("drop", event => {
-      const section = sectionOf(event);
-      if (!section) return;
-      section.classList.remove("drag-over");
+      const zone = zoneOf(event);
+      if (!zone) return;
+      zone.classList.remove("drag-over");
       this._onDrop(event);
     });
   }
 
   _onRender(context, options) {
     super._onRender(context, options);
+
+    // Same pattern as the dnd5e spellbook: extra controls are added to the native section headers.
+    for (const row of this.element.querySelectorAll(".carnius-inventory .item-row.draggable")) row.draggable = true;
+    if (this.isEditable) {
+      for (const header of this.element.querySelectorAll(".carnius-inventory .items-header")) {
+        header.insertAdjacentHTML("beforeend", '<button type="button" class="unbutton config-button" data-action="createItem" data-tooltip="Create Item" aria-label="Create Item"><i class="fa-solid fa-plus" inert></i></button>');
+      }
+    }
+
     if (this.isEditable) return;
-    const controls = this.element.querySelectorAll(".carnius-ship-sheet :is(input, select, textarea, button:not(.linked-name, .sheet-tab))");
+    const controls = this.element.querySelectorAll(".carnius-ship-sheet :is(input, select, textarea, button:not(.linked-name, .sheet-tab, .always-interactive))");
     for (const control of controls) control.disabled = true;
   }
 
@@ -623,13 +837,71 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     await ChatMessage.create(messageData);
   }
 
-  async _openCrew(id) {
-    const member = byId(this._ship().crew, id);
-    if (!member?.actorUuid) return;
+  async _openLinkedActor(entries, id) {
+    const entry = byId(entries, id);
+    if (!entry?.actorUuid) return;
 
-    const actor = await fromUuid(member.actorUuid);
-    if (!actor) return ui.notifications.warn("The linked crew Actor could not be found.");
+    const actor = await fromUuid(entry.actorUuid);
+    if (!actor) return ui.notifications.warn("The linked Actor could not be found.");
     actor.sheet.render(true);
+  }
+
+  async _promptPrisoner(existing = null) {
+    const actors = game.actors
+      .filter(actor => ["character", "npc"].includes(actor.type))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const form = await promptForm({
+      title: existing ? "Edit Prisoner" : "Add Prisoner",
+      label: existing ? "Save Prisoner" : "Add Prisoner",
+      content: [
+        selectField("Linked Actor", "actorUuid", [["", "Custom prisoner record"], ...actors.map(actor => [actor.uuid, actor.name])], existing?.actorUuid ?? ""),
+        inputField("Name", "name", existing?.name),
+        textareaField("Notes (optional)", "notes", existing?.notes, 'rows="3" placeholder="Charges, ransom, interrogation notes..."')
+      ].join("")
+    });
+    if (!form) return null;
+
+    const prisoner = {
+      actorUuid: form.actorUuid || "",
+      name: (form.name ?? "").trim(),
+      notes: (form.notes ?? "").trim(),
+      img: ""
+    };
+    if (prisoner.actorUuid) {
+      const actor = await fromUuid(prisoner.actorUuid);
+      if (actor) Object.assign(prisoner, { name: prisoner.name || actor.name, img: actor.img, actorUuid: actor.uuid });
+    }
+    if (!prisoner.name) {
+      ui.notifications.warn("Enter a prisoner name or select an actor.");
+      return null;
+    }
+    return prisoner;
+  }
+
+  /** Adds a prisoner, or edits the one with `id`. */
+  async _editPrisoner(id = null) {
+    const existing = id ? byId(this._ship().prisoners, id) : null;
+    if (id && !existing) return;
+
+    const prisoner = await this._promptPrisoner(existing);
+    if (!prisoner) return;
+
+    await this._updateShip(ship => {
+      const list = (ship.prisoners ??= []);
+      const target = id ? byId(list, id) : null;
+      if (id && !target) return;
+      if (prisoner.actorUuid && list.some(entry => entry.id !== id && entry.actorUuid === prisoner.actorUuid)) {
+        ui.notifications.info(`${prisoner.name} is already held on this ship.`);
+        return;
+      }
+      if (target) Object.assign(target, prisoner);
+      else list.push({ id: foundry.utils.randomID(), ...prisoner });
+    });
+  }
+
+  async _removePrisoner(id) {
+    await this._updateShip(ship => { ship.prisoners = (ship.prisoners ?? []).filter(prisoner => prisoner.id !== id); });
   }
 
   /** Prompts for module (or facility) settings; returns null when cancelled or unnamed. */
@@ -1089,6 +1361,7 @@ const checkField = (label, name, checked, hint = "") => formGroup(label, `<input
 /** DialogV2 form prompt: resolves with the submitted fields, or null if dismissed. */
 function promptForm({ title, content, label, icon = "fas fa-check" }) {
   return foundry.applications.api.DialogV2.prompt({
+    classes: ["carnius-dialog"],
     window: { title },
     content,
     ok: { label, icon, callback: (event, button) => Object.fromEntries(new FormData(button.form)) },

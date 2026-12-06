@@ -832,6 +832,28 @@
   }
 }
 
+/* Dialogs: cap the height to the viewport and scroll the form so the buttons stay reachable. */
+.application.carnius-dialog {
+  max-height: 92vh;
+}
+
+.application.carnius-dialog .window-content {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.application.carnius-dialog .dialog-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.application.carnius-dialog .form-footer {
+  flex: 0 0 auto;
+}
+
 /* ------------------------------------------------------------------ */
 /* Portrait: a plain <img> acts as the button, so no button chrome can hide it. */
 
@@ -1038,10 +1060,84 @@
   border-left-color: #c0707e;
 }
 
-.carnius-ship-sheet .crew-section.drag-over {
+.carnius-ship-sheet .crew-section.drag-over,
+.carnius-ship-sheet .carnius-inventory .items-section.drag-over,
+.carnius-ship-sheet .prisoners-box.drag-over {
   outline: 0.125rem dashed var(--sheet-pink);
   outline-offset: -0.25rem;
   background: rgba(240, 166, 216, 0.08);
+}
+
+/* ------------------------------------------------------------------ */
+/* Inventory                                                           */
+/* ------------------------------------------------------------------ */
+
+.carnius-ship-sheet .inventory-actions button[aria-pressed="true"] {
+  background: var(--sheet-violet);
+  border-color: var(--sheet-gold);
+}
+
+/* The native dnd5e inventory element is themed through its own variables. */
+.carnius-ship-sheet .carnius-inventory {
+  --dnd5e-color-gold: var(--sheet-gold);
+  --dnd5e-background-card: var(--sheet-raised);
+  --dnd5e-inventory-border: 0.0625rem solid var(--sheet-rule);
+  --dnd5e-border-dotted: 0.0625rem dotted var(--sheet-rule);
+  --dnd5e-border-gold: 0.0625rem solid var(--sheet-gold-dark);
+  --color-text-primary: var(--sheet-ink);
+  --color-text-secondary: var(--sheet-muted);
+  --color-text-tertiary: var(--sheet-muted);
+  --item-control-color: var(--sheet-muted);
+  --item-control-interactive-color: var(--sheet-lavender);
+  --item-control-active-color: var(--sheet-gold);
+  --item-control-header-color: var(--sheet-muted);
+  --item-summary-background: var(--sheet-input);
+  margin-top: 0.65rem;
+  color: var(--sheet-ink);
+}
+
+.carnius-ship-sheet .carnius-inventory .items-header {
+  position: relative;
+  color: var(--sheet-gold);
+}
+
+.carnius-ship-sheet .prisoners-box {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+  padding: 0.55rem;
+  background: var(--sheet-raised);
+  border: 0.0625rem solid var(--sheet-rule);
+  border-left: 0.25rem solid var(--sheet-violet-soft);
+  border-radius: 0.25rem;
+}
+
+.carnius-ship-sheet .prisoners-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.carnius-ship-sheet .prisoners-head h3 {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  color: var(--sheet-gold);
+  border: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.carnius-ship-sheet .prisoner-list {
+  min-width: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.carnius-ship-sheet .prisoner-row .action-description {
+  flex: 1 1 100%;
 }
 
 /* Somatic Function: read-only blurb under the crew controls (edited via the Edit Crew dialog). */

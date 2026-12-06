@@ -844,14 +844,18 @@
   overflow: hidden;
 }
 
-.application.carnius-dialog .dialog-content {
+/* DialogV2 renders its content and footer directly inside one form. */
+.application.carnius-dialog .dialog-form {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .application.carnius-dialog .form-footer {
-  flex: 0 0 auto;
+  position: sticky;
+  bottom: 0;
+  background: var(--background, #15191f);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1098,6 +1102,30 @@
 
 .carnius-ship-sheet .carnius-inventory .items-header {
   position: relative;
+  min-height: 2.5rem;
+  color: var(--sheet-gold);
+}
+
+/* Centre the add button vertically so it stays inside the header of an empty section. */
+.carnius-ship-sheet .carnius-inventory .items-header .config-button[data-action="createItem"] {
+  inset: 50% 1.5rem auto auto;
+  transform: translateY(-50%);
+}
+
+/* dnd5e colours these for its own light parchment, so set them explicitly for this dark sheet. */
+.carnius-ship-sheet .carnius-inventory .items-section {
+  background: var(--sheet-raised);
+}
+
+.carnius-ship-sheet .carnius-inventory :is(.item-name, .title, .item-detail, .item-summary, .item-summary *, input) {
+  color: var(--sheet-ink);
+}
+
+.carnius-ship-sheet .carnius-inventory :is(.subtitle, .tags, .item-header, .item-detail .max, .item-detail .separator) {
+  color: var(--sheet-muted);
+}
+
+.carnius-ship-sheet .carnius-inventory .items-header :is(h3, .item-name) {
   color: var(--sheet-gold);
 }
 

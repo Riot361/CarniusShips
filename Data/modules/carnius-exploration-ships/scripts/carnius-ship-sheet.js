@@ -1362,7 +1362,7 @@ const checkField = (label, name, checked, hint = "") => formGroup(label, `<input
 function promptForm({ title, content, label, icon = "fas fa-check" }) {
   return foundry.applications.api.DialogV2.prompt({
     classes: ["carnius-dialog"],
-    window: { title },
+    window: { title, resizable: true },
     content,
     ok: { label, icon, callback: (event, button) => Object.fromEntries(new FormData(button.form)) },
     rejectClose: false

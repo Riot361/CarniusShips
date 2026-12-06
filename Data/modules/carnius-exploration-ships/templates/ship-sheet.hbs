@@ -130,7 +130,9 @@
                 </select>
               {{/if}}
             </div>
-            {{#if member.fixedMode}}
+            {{#if member.isAuxiliary}}
+              <span class="crew-mode auxiliary fixed" title="Locked in Energy mode: adds half its Energy to the role's rolls, but nothing to the ship's Energy"><i class="fas fa-handshake-angle" aria-hidden="true"></i> Auxiliary</span>
+            {{else if member.fixedMode}}
               <span class="crew-mode somatic fixed" title="Specialist crew are always in Somatic mode"><i class="fas fa-hand-sparkles" aria-hidden="true"></i> Somatic</span>
             {{else}}
               <button type="button" class="crew-mode {{member.mode}}" data-action="setCrewMode" data-crew-id="{{member.id}}" title="Toggle between Energy and Somatic">

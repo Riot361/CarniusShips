@@ -1,6 +1,13 @@
 <div class="carnius-ship-sheet">
   <header class="sheet-header">
-    <img class="profile-img portrait-button" src="{{portrait}}" alt="{{actorName}}" data-action="changePortrait" title="Change portrait">
+    <div class="portrait-column">
+      <button type="button" class="image-mode" data-action="toggleImageMode" title="Showing the {{portrait.title}}. Click to switch.">{{portrait.label}}</button>
+      {{#if portrait.isVideo}}
+        <video class="profile-img portrait-button" src="{{portrait.src}}" autoplay loop muted playsinline data-action="changeImage" title="Change the {{portrait.title}}"></video>
+      {{else}}
+        <img class="profile-img portrait-button" src="{{portrait.src}}" alt="{{actorName}}" data-action="changeImage" title="Change the {{portrait.title}}">
+      {{/if}}
+    </div>
     <div class="header-fields">
       <h1><input data-actor-name type="text" value="{{actorName}}" placeholder="Ship Name"></h1>
       <div class="ship-subtitle">

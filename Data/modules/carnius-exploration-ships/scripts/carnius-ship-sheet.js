@@ -78,7 +78,8 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     },
     // Click handling is delegated by ApplicationV2 and bound once; `this` is the sheet.
     actions: {
-      changePortrait() { return this._changePortrait(); },
+      changeImage() { return this._changeImage(); },
+      toggleImageMode() { return this._toggleImageMode(); },
       addCrew() { return this._editCrew(); },
       removeCrew(event, target) { return this._removeCrew(target.dataset.crewId); },
       editCrew(event, target) { return this._editCrew(target.dataset.crewId); },
@@ -110,6 +111,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   /** Page currently shown; kept across re-renders. */
   _activePage = "overview";
+
+  /** Which header image is shown and edited: "portrait" (sheet image) or "token". */
+  _imageMode = "portrait";
 
   /** Same lock as the dnd5e sheets: inventory rows only show edit and delete controls while unlocked. */
   _inventoryEditing = false;
@@ -158,7 +162,14 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     ship.prisoners = await this._preparePrisoners(ship.prisoners);
     await this._prepareInventory(context);
     context.actorName = this.actor.name;
-    context.portrait = this.actor.img || "icons/svg/mystery-man.svg";
+    const token = this._imageMode === "token";
+    const src = (token ? this.actor.prototypeToken.texture.src : this.actor.img) || "icons/svg/mystery-man.svg";
+    context.portrait = {
+      src,
+      isVideo: foundry.helpers.media.VideoHelper.hasVideoExtension(src),
+      label: token ? "Token" : "Portrait",
+      title: token ? "token image" : "sheet image"
+    };
     context.activePage = this._activePage;
     context.pools = Object.keys(POOLS).map(kind => preparePool(kind, ship));
     context.defences = DEFENCE_FIELDS.map(([field, label, placeholder]) => ({ field, label, placeholder, value: ship[field] }));
@@ -587,13 +598,20 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
   }
 
-  _changePortrait() {
+  /** The header image shows either the sheet image or the prototype token image; clicking it edits that one. */
+  _changeImage() {
     if (!this.isEditable) return;
+    const token = this._imageMode === "token";
     return new foundry.applications.apps.FilePicker.implementation({
-      type: "image",
-      current: this.actor.img,
-      callback: path => this.actor.update({ img: path })
+      type: token ? "imagevideo" : "image",
+      current: token ? this.actor.prototypeToken.texture.src : this.actor.img,
+      callback: path => this.actor.update(token ? { "prototypeToken.texture.src": path } : { img: path })
     }).render({ force: true });
+  }
+
+  _toggleImageMode() {
+    this._imageMode = this._imageMode === "token" ? "portrait" : "token";
+    return this.render();
   }
 
   _ship() {

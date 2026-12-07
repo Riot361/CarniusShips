@@ -895,7 +895,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Roll first: an invalid formula must not consume Energy.
     let rolled;
     try {
-      rolled = await rollAction(action, actionType, specialist);
+      rolled = await rollAction(action, actionType, specialist, this._advantagestate);
     } catch (error) {
       return ui.notifications.warn(error.message);
     }
@@ -1520,8 +1520,8 @@ async function tryRoll(formula) {
 }
 
 /** Builds `1d20 + 2[Attack Bonus] + 3[WIS]`, skipping zero modifiers. */
-function buildD20Formula(modifiers, base = "1d20") {
-  switch (_advantagestate) {
+function buildD20Formula(modifiers, base = "1d20", advantageState = 1) {
+  switch (advantageState) {
     case 2: base = base.replace(/1d20/i, "2d20kh1"); break; // Advantage
     case 1: break; // Normal
     case 0: base = base.replace(/1d20/i, "2d20kl1"); break; // Disadvantage
@@ -1534,7 +1534,7 @@ function buildD20Formula(modifiers, base = "1d20") {
 }
 
 /** Resolves every roll an action needs. Throws a user-facing Error before anything is spent. */
-async function rollAction(action, actionType, specialist) {
+async function rollAction(action, actionType, specialist, advantageState = 1) {
   const sections = [];
   let effectText = "";
   const typeLabel = ACTION_TYPE_LABELS[actionType] ?? "Result";
@@ -1545,23 +1545,23 @@ async function rollAction(action, actionType, specialist) {
     const attackFormula = buildD20Formula([
       { value: action.attackBonus, label: "Attack Bonus" },
       ...(usesCrewBonus(action, actionType, "attack") ? specialist.parts : [])
-    ]);
+    ], "1d20", advantageState);
     sections.push({ kind: "attack", label: "Attack Roll", roll: await new foundry.dice.Roll(attackFormula).evaluate() });
 
     const damageFormula = (action.formula || action.damage || "").trim();
     if (damageFormula) {
-      const damageRoll = await tryRoll(buildD20Formula(crewFormulaParts, damageFormula));
+      const damageRoll = await tryRoll(buildD20Formula(crewFormulaParts, damageFormula, advantageState));
       if (!damageRoll) throw new Error(`${action.name}: the damage formula "${damageFormula}" is not a valid roll. Edit the action to fix it.`);
       sections.push({ kind: "damage", label: effectType ? `Damage \u2014 ${effectType}` : "Damage", roll: damageRoll });
     }
   } else if (actionType === "check") {
     const modifiers = crewFormulaParts;
     const custom = (action.formula || "").trim();
-    let roll = custom ? await tryRoll(buildD20Formula(modifiers, custom)) : null;
-    roll ??= await new foundry.dice.Roll(buildD20Formula(modifiers)).evaluate();
+    let roll = custom ? await tryRoll(buildD20Formula(modifiers, custom, advantageState)) : null;
+    roll ??= await new foundry.dice.Roll(buildD20Formula(modifiers, "1d20", advantageState)).evaluate();
     sections.push({ kind: "check", label: effectType ? `${effectType} Check` : "Ability Check", roll });
   } else if (action.formula) {
-    const roll = await tryRoll(buildD20Formula(crewFormulaParts, action.formula));
+    const roll = await tryRoll(buildD20Formula(crewFormulaParts, action.formula, advantageState));
     if (roll) sections.push({ kind: "result", label: effectType ? `${typeLabel} \u2014 ${effectType}` : typeLabel, roll });
     else effectText = [action.formula, effectType].filter(Boolean).join(" \u2014 ");
   }

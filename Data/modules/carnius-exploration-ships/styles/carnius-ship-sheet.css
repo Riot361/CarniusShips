@@ -45,6 +45,12 @@
   overflow: hidden;
 }
 
+/* dnd5e sets a 720x680 minimum on vehicle sheets, which blocks minimise. */
+.application.carnius-exploration-ships.dnd5e.sheet.actor.vehicle.minimized {
+  min-width: 0;
+  min-height: 0;
+}
+
 .carnius-ship-sheet,
 .carnius-ship-sheet * {
   box-sizing: border-box;

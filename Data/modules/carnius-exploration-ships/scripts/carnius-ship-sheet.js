@@ -119,6 +119,9 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   /** Same lock as the dnd5e sheets: inventory rows only show edit and delete controls while unlocked. */
   _inventoryEditing = false;
 
+  /** Advantage state for the ship: 1 = normal, 2 = advantage, 0 = disadvantage. */
+  _advantagestate = 1;
+
   /** Read by the dnd5e inventory element to remember which rows are expanded. */
   expandedSections = new Map();
 
@@ -1518,6 +1521,11 @@ async function tryRoll(formula) {
 
 /** Builds `1d20 + 2[Attack Bonus] + 3[WIS]`, skipping zero modifiers. */
 function buildD20Formula(modifiers, base = "1d20") {
+  switch (_advantagestate) {
+    case 2: base = base.replace(/1d20/i, "2d20kh1"); break;
+    case 1: break;
+    case 0: base = base.replace(/1d20/i, "2d20kl1"); break;
+  }
   return modifiers.reduce((formula, { value, label }) => {
     const amount = Number(value) || 0;
     if (!amount) return formula;

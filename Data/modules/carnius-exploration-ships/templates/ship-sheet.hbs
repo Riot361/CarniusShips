@@ -1,6 +1,7 @@
 <div class="carnius-ship-sheet">
   <header class="sheet-header">
     <div class="portrait-column">
+      <button type="button" class="image-mode" data-action="syncToken" title="Set the default token's name to the ship's current name">Sync Token</button>
       <button type="button" class="image-mode" data-action="toggleImageMode" title="Showing the {{portrait.title}}. Click to switch.">{{portrait.label}}</button>
       {{#if portrait.isVideo}}
         <video class="profile-img portrait-button" src="{{portrait.src}}" autoplay loop muted playsinline data-action="changeImage" title="Change the {{portrait.title}}"></video>

@@ -103,6 +103,10 @@
 
 .carnius-ship-sheet .image-mode {
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0.125rem 0.25rem;
   color: #f1f3f6;
   background: var(--sheet-blue);

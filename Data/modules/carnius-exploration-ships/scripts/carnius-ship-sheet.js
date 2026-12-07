@@ -80,6 +80,7 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     actions: {
       changeImage() { return this._changeImage(); },
       toggleImageMode() { return this._toggleImageMode(); },
+      syncToken() { return this._syncToken(); },
       addCrew() { return this._editCrew(); },
       removeCrew(event, target) { return this._removeCrew(target.dataset.crewId); },
       editCrew(event, target) { return this._editCrew(target.dataset.crewId); },
@@ -607,6 +608,13 @@ class CarniusShipSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       current: token ? this.actor.prototypeToken.texture.src : this.actor.img,
       callback: path => this.actor.update(token ? { "prototypeToken.texture.src": path } : { img: path })
     }).render({ force: true });
+  }
+
+  /** Copies the ship's current name to the default token, which Foundry does not do on rename. */
+  async _syncToken() {
+    if (!this.isEditable) return;
+    await this.actor.update({ "prototypeToken.name": this.actor.name });
+    ui.notifications.info(`Default token name set to "${this.actor.name}".`);
   }
 
   _toggleImageMode() {

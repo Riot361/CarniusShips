@@ -393,6 +393,10 @@
   --state: #bd9560;
 }
 
+.carnius-ship-sheet .state-degraded {
+  --state: #c76d07;
+}
+
 .carnius-ship-sheet .state-critical {
   --state: #c0707e;
 }

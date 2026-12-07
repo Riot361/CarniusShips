@@ -1347,18 +1347,20 @@ function getActionFacts(action, actionType, crewParts = []) {
 }
 
 const MODULE_HEALTH_STATES = {
-  healthy: { healthLabel: "Operational", healthIcon: "fa-circle-check" },
+  healthy: { healthLabel: "Nominal", healthIcon: "fa-circle-check" },
   damaged: { healthLabel: "Damaged", healthIcon: "fa-triangle-exclamation" },
+  degraded: { healthLabel: "Degraded", healthIcon: "fa-triangle-exclamation" },
   critical: { healthLabel: "Critical", healthIcon: "fa-circle-exclamation" },
-  destroyed: { healthLabel: "Destroyed", healthIcon: "fa-skull" },
-  indestructible: { healthLabel: "Indestructible", healthIcon: "fa-shield-halved" }
+  destroyed: { healthLabel: "Inoperative", healthIcon: "fa-skull" },
+  indestructible: { healthLabel: "Untargetable", healthIcon: "fa-shield-halved" }
 };
 
-/** Shared by pools and modules: no health left is destroyed, 25% or less critical, below max damaged. */
+/** Shared by pools and modules: no health left is destroyed, 20% or less critical, 50% or less is degraded, below max damaged. */
 function healthState(current, max, noneState) {
   if (max <= 0) return noneState;
   if (current <= 0) return "destroyed";
-  if ((current / max) * 100 <= 25) return "critical";
+  if ((current / max) * 100 <= 50) return "degraded";
+  if ((current / max) * 100 <= 20) return "critical";
   return current < max ? "damaged" : "healthy";
 }
 

@@ -1522,9 +1522,9 @@ async function tryRoll(formula) {
 /** Builds `1d20 + 2[Attack Bonus] + 3[WIS]`, skipping zero modifiers. */
 function buildD20Formula(modifiers, base = "1d20") {
   switch (_advantagestate) {
-    case 2: base = base.replace(/1d20/i, "2d20kh1"); break;
-    case 1: break;
-    case 0: base = base.replace(/1d20/i, "2d20kl1"); break;
+    case 2: base = base.replace(/1d20/i, "2d20kh1"); break; // Advantage
+    case 1: break; // Normal
+    case 0: base = base.replace(/1d20/i, "2d20kl1"); break; // Disadvantage
   }
   return modifiers.reduce((formula, { value, label }) => {
     const amount = Number(value) || 0;
